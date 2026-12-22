@@ -8,7 +8,7 @@ const POLL = { waiting: 15000, chasing: 6000, soon: 5000, done: 60000 };
 const IDLE = 20 * 60000; // 이만큼 손대지 않고 켜 두면 서버에 뜸하게 묻는다.
 const role = location.pathname.startsWith('/friend') ? 'guest' : location.pathname.startsWith('/me') ? 'host' : 'star';
 const host = role === 'host';
-if (host && !getKey()) location.replace('/control'); // 내 화면은 조종 열쇠가 있어야 열린다.
+if (host && !getKey()) location.replace('/control#me'); // 내 화면은 조종 열쇠가 있어야 열린다.
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const agent = navigator.userAgent;
 const kakao = /KAKAOTALK/i.test(agent);
@@ -45,7 +45,7 @@ function remember(next) {
 
 async function load() {
   const response = await fetch(`/api/${host ? 'control' : 'state'}${game ? `?have=${game.gameId}.${game.rev}` : ''}`, { headers: hostHeaders() });
-  if (host && response.status === 401) location.replace('/control');
+  if (host && response.status === 401) location.replace('/control#me');
   if (!response.ok) throw new Error(`state ${response.status}`);
   const next = await response.json();
   return next.same ? game : remember(next);

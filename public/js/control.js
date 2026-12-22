@@ -87,17 +87,20 @@ function situation() {
   }[phase(state)];
 }
 
+const title = () => h('h1', {}, h('img', { src: '/icons/logo.svg', alt: '', width: '32', height: '32' }), '조종 설정');
+
 function askKey(note = '') {
   setKey('');
   const input = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', id: 'key' });
-  root.replaceChildren(h('h1', {}, '토끼 조종'), h('section', {},
+  root.replaceChildren(title(), h('section', {},
     h('form', {
       onsubmit: (event) => {
         event.preventDefault();
         const typed = input.value.trim();
         if (!/^[\x21-\x7e]+$/.test(typed)) return askKey('열쇠는 영문과 숫자로 되어 있어요.');
         setKey(typed);
-        return refresh(true);
+        // 인스타 모드를 열려다 온 것이면 열쇠를 넣은 뒤 그 화면으로 돌아간다.
+        return refresh(true).then(() => { if (getKey() && game && location.hash === '#me') location.replace('/me'); });
       },
     }, h('label', {}, '조종 열쇠', input), h('p', { class: 'warn', role: 'alert' }, note), h('button', { type: 'submit' }, '들어가기'))));
 }
@@ -133,8 +136,12 @@ function build() {
     reset: h('button', { onclick: () => { if (sure) { sure = false; run('reset'); } else { sure = true; draw(); setTimeout(() => { sure = false; draw(); }, 5000); } } }),
     village: extra('village', '빌리지 바로 열기'), defer: extra('defer', '지금 장소 미루기'), pass: extra('pass', '맞힌 것으로 하기'), ping: extra('ping', '테스트 알림'),
   };
-  root.replaceChildren(h('h1', {}, '토끼 조종'),
-    h('section', {}, layout.now, layout.tip, layout.alert, layout.go, h('button', { onclick: openBlack }, '검은 화면으로 몰래 누르기'), layout.message),
+  const mode = (name, tip) => [h('strong', {}, name), h('small', {}, tip)];
+  root.replaceChildren(title(),
+    h('section', {}, h('h2', {}, '진행 화면 고르기'),
+      h('a', { class: 'mode main', href: '/me' }, mode('인스타 모드 (메인)', '피드를 보면서 아래 버튼으로 진행해요')),
+      h('button', { class: 'mode', onclick: openBlack }, mode('검은 모드 (보조)', '꺼진 화면처럼 보여요. 두 번 톡톡 누르면 진행돼요'))),
+    h('section', {}, layout.now, layout.tip, layout.alert, layout.go, layout.message),
     h('section', {}, h('h2', {}, '오늘 정할 것'), lockerLabel, h('div', { class: 'two' }, villageLabel, minutesLabel, starLabel, guestLabel, hostLabel), h('button', { onclick: save }, '저장')),
     h('section', {}, h('h2', {}, '비상 버튼'), h('div', { class: 'two' }, layout.village, layout.defer, layout.pass, layout.ping), layout.reset),
     h('section', {}, h('h2', {}, '접속한 휴대폰'), layout.phones, h('button', { onclick: () => refresh(true) }, '새로 확인')),
