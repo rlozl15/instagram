@@ -150,20 +150,28 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     return button;
   };
 
+  // 하트를 누르면 하나 늘고 다시 누르면 돌아온다.
+  function likeCount(id, post) {
+    const el = h('p', { class: 'likes' });
+    const count = () => { el.textContent = `좋아요 ${post.likes + (save.data.likes[id] && !post.fixedLikes ? 1 : 0)}개`; };
+    count();
+    return { el, count };
+  }
+
   const personLink = (who) => h('button', { class: 'user', 'aria-label': `${nameOf(who)} 프로필`, onclick: () => go(who === 'rabbit' ? 'profile' : who) }, avatar(who), h('strong', {}, nameOf(who)));
 
   function rabbitCard(id) {
     const post = POSTS[id];
+    const likes = likeCount(id, post);
     const talk = h('div', { class: 'talk' });
     const time = h('time', { class: 'when' });
     const el = h('article', { class: 'post rabbit', id: `post-${id}` },
       h('header', {}, personLink('rabbit')),
       carousel(post.photos, '토끼'),
       h('div', { class: 'body' },
-        h('div', { class: 'acts' }, likeButton(id), commentButton(id),
+        h('div', { class: 'acts' }, likeButton(id, likes.count), commentButton(id),
           post.key && h('button', { class: 'act clue', 'aria-label': '열쇠 수첩 열기', onclick: openNotebook }, '🔑')),
-        // 숨은 숫자라서 내가 눌러도 숫자는 바뀌지 않는다.
-        h('p', { class: 'likes' }, `좋아요 ${post.likes}개`),
+        likes.el,
         h('p', { class: 'caption' }, h('strong', {}, RABBIT), ' ', post.caption.join('\n')),
         talk, time));
     const refresh = () => {
@@ -185,18 +193,17 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
 
   function plainCard(post) {
     const talk = h('div', { class: 'talk' });
-    const likes = h('p', { class: 'likes' });
-    const count = () => { likes.textContent = `좋아요 ${post.likes + (save.data.likes[post.user] ? 1 : 0)}개`; };
+    const likes = likeCount(post.user, post);
     const el = h('article', { class: 'post' },
       h('header', {}, avatar(post.user), h('strong', {}, post.user)),
       carousel(post.photos, post.user),
       h('div', { class: 'body' },
-        h('div', { class: 'acts' }, likeButton(post.user, count), commentButton(post.user)),
-        likes,
+        h('div', { class: 'acts' }, likeButton(post.user, likes.count), commentButton(post.user)),
+        likes.el,
         h('p', { class: 'caption' }, h('strong', {}, post.user), ' ', post.caption),
         talk,
         h('time', { class: 'when' }, post.date)));
-    return { el, refresh: () => { count(); fillTalk(talk, post.user); } };
+    return { el, refresh: () => fillTalk(talk, post.user) };
   }
 
   // ---------- 아래에서 올라오는 창 ----------
