@@ -218,7 +218,9 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
 
   // ---------- 댓글 ----------
   // 서버에 있는 댓글 뒤에 아직 보내는 중인 내 댓글을 붙인다. 토끼가 입력 중이면 그 답은 잠시 가린다.
+  // 12월 게시물에는 미리 써 둔 댓글이 맨 앞에 온다.
   const commentsOn = (id) => [
+    ...(FEED.find((p) => p.user === id)?.comments.map(([who, text]) => ({ who, text })) ?? []),
     ...game.comments.filter((c) => c.post === id && !(typing && c.to === typing.to)),
     ...save.data.drafts.filter((d) => d.post === id && !game.comments.some((c) => c.id === d.id)),
   ];
@@ -286,7 +288,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       const atEnd = shown < 0 || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
       list.replaceChildren(
         rabbitPost ? line('rabbit', rabbitPost.caption.join('\n'), postTime(game.state.openedAt[id])) : line(id, plain.caption, plain.date),
-        ...items.map((c) => line(c.who, c.text, postTime(c.at), c.right)),
+        ...items.map((c) => line(c.who, c.text, c.at ? postTime(c.at) : plain.date, c.right)),
         busy ? h('p', { class: 'typing' }, `${RABBIT}님이 입력 중`) : '',
       );
       const { solvedAt, arrivedAt } = game.state;

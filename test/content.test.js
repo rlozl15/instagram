@@ -75,3 +75,10 @@ test('토끼 글에 나온 피자, 뉴욕, 고양이만으로는 정답이 아�
     assert.equal(isChat(text), false, `${text}는 틀린 장소로 답한다`);
   }
 });
+
+test('12월 게시물마다 미리 써 둔 댓글이 세 개에서 다섯 개 있다', () => {
+  for (const { user, comments } of FEED) {
+    assert.ok(comments.length >= 3 && comments.length <= 5, user);
+    for (const [who] of comments) assert.equal(['urabbit', 'yellny', 'hannah', 'angie', 'star', 'guest', 'host', 'rabbit'].includes(who), false);
+  }
+});
