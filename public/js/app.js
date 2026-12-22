@@ -35,16 +35,15 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   const nav = h('nav', { class: 'nav', 'aria-label': '메뉴' });
   root.append(screen, nav);
 
-  // 이 휴대폰을 쓰는 사람. 사진 대신 사람 모양 아이콘을 쓴다.
-  const ME = null;
   const isStar = () => user.role === 'star';
-  const me = () => game.config.names[user.role];
   const isMine = (c) => c.who === user.role;
-  const nameOf = (c) => (c.who === 'rabbit' ? RABBIT : game.config.names[c.who]);
-  const avatar = (user, size = 'md') => user === RABBIT
-    ? h('img', { class: `avatar ${size}`, src: AVATAR, alt: '' })
-    : user === null ? h('span', { class: `avatar ${size} me` }, icon('person'))
-      : h('span', { class: `avatar ${size} letter`, style: `--hue:${[...user].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 360}` }, user[0].toUpperCase());
+  // who: 토끼, 세 사람(star, guest, host), 또는 일반 계정 이름
+  const PEOPLE = ['star', 'guest', 'host'];
+  const nameOf = (who) => game.config.names[who] ?? (who === 'rabbit' ? RABBIT : who);
+  const photoOf = (who) => (who === 'rabbit' ? AVATAR : PEOPLE.includes(who) ? `people/${who}.webp` : null);
+  const avatar = (who, size = 'md') => photoOf(who)
+    ? h('img', { class: `avatar ${size}`, src: photoOf(who), alt: '' })
+    : h('span', { class: `avatar ${size} letter`, style: `--hue:${[...who].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 360}` }, who[0].toUpperCase());
 
   function go(next) {
     view = next;
@@ -58,7 +57,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     renderNav();
     if (view === 'home') renderHome();
     if (view === 'profile') renderProfile();
-    if (view === 'me') renderMe();
+    if (PEOPLE.includes(view)) renderPerson(view);
     if (view === 'dm') renderDm();
     sheet?.refresh?.();
   }
@@ -71,7 +70,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       tab('home', 'home', '홈', () => (view === 'home' ? window.scrollTo({ top: 0, behavior: 'smooth' }) : go('home'))),
       tab('key', 'key', '열쇠 수첩', openNotebook),
       tab('dm', 'send', '메시지', () => go('dm'), dmNew),
-      tab('me', 'person', '내 프로필', () => go('me')),
+      h('button', { class: view === user.role ? 'on' : '', 'aria-label': '내 프로필', 'aria-current': view === user.role ? 'page' : null, onclick: () => go(user.role) }, avatar(user.role, 'xs')),
     );
   }
 
@@ -118,7 +117,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     const fresh = story && story.at > save.data.storySeen;
     el.replaceChildren(
       h('button', { class: `story ${story ? (fresh ? 'fresh' : 'seen') : 'none'}`, disabled: !story, onclick: openStory },
-        h('span', { class: 'ring' }, avatar(RABBIT, 'lg')), h('span', {}, RABBIT)),
+        h('span', { class: 'ring' }, avatar('rabbit', 'lg')), h('span', {}, RABBIT)),
     );
   }
 
@@ -147,7 +146,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     return button;
   };
 
-  const rabbitLink = () => h('button', { class: 'user', 'aria-label': `${RABBIT} 프로필`, onclick: () => go('profile') }, avatar(RABBIT), h('strong', {}, RABBIT));
+  const personLink = (who) => h('button', { class: 'user', 'aria-label': `${nameOf(who)} 프로필`, onclick: () => go(who === 'rabbit' ? 'profile' : who) }, avatar(who), h('strong', {}, nameOf(who)));
 
   function rabbitCard(id) {
     const post = POSTS[id];
@@ -155,7 +154,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     const talk = h('div', { class: 'talk' });
     const time = h('time', { class: 'when' });
     const el = h('article', { class: 'post rabbit', id: `post-${id}` },
-      h('header', {}, rabbitLink()),
+      h('header', {}, personLink('rabbit')),
       carousel(post.photos, '토끼'),
       h('div', { class: 'body' },
         h('div', { class: 'acts' }, likeButton(id), commentButton(id)),
@@ -179,7 +178,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   function fillTalk(talk, id) {
     const list = commentsOn(id);
     talk.replaceChildren(
-      ...list.slice(-2).map((c) => h('p', {}, h('strong', {}, nameOf(c)), ' ', c.text)),
+      ...list.slice(-2).map((c) => h('p', {}, h('strong', {}, nameOf(c.who)), ' ', c.text)),
       list.length > 2 ? h('button', { class: 'more', onclick: () => openComments(id) }, `댓글 ${list.length}개 모두 보기`) : '',
     );
   }
@@ -278,8 +277,8 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       },
     }, input, send);
     let shown = -1;
-    const line = (face, name, text, at) => h('div', { class: 'line' }, avatar(face, 'sm'),
-      h('div', {}, h('p', {}, h('strong', {}, name), ' ', text), at && h('time', {}, at)));
+    const line = (who, text, at) => h('div', { class: 'line' }, avatar(who, 'sm'),
+      h('div', {}, h('p', {}, h('strong', {}, nameOf(who)), ' ', text), h('time', {}, at)));
     openSheet('댓글', h('div', { class: 'talkbox' }, list, hintButton, form), () => {
       const items = commentsOn(id);
       const busy = typing?.post === id;
@@ -287,8 +286,8 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       const left = (rabbitPost?.hints.length ?? 0) - hintsUsed(id);
       const atEnd = shown < 0 || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
       list.replaceChildren(
-        rabbitPost ? line(RABBIT, RABBIT, rabbitPost.caption.join('\n'), postTime(game.state.openedAt[id])) : line(id, id, plain.caption, plain.date),
-        ...items.map((c) => line(isMine(c) ? ME : nameOf(c), nameOf(c), c.text, postTime(c.at))),
+        rabbitPost ? line('rabbit', rabbitPost.caption.join('\n'), postTime(game.state.openedAt[id])) : line(id, plain.caption, plain.date),
+        ...items.map((c) => line(c.who, c.text, postTime(c.at))),
         busy ? h('p', { class: 'typing' }, `${RABBIT}님이 입력 중`) : '',
       );
       hintButton.hidden = !guessing;
@@ -329,7 +328,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     };
     const el = h('div', { class: 'viewer', role: 'dialog', 'aria-label': '스토리' },
       h('img', { src: `photos/${photo}.webp`, alt: '' }), bars,
-      h('div', { class: 'who' }, avatar(RABBIT, 'sm'), h('strong', {}, RABBIT), h('time', {}, postTime(story.at))),
+      h('div', { class: 'who' }, avatar('rabbit', 'sm'), h('strong', {}, RABBIT), h('time', {}, postTime(story.at))),
       text,
       h('button', { class: 'prev', 'aria-label': '이전', onclick: () => step(-1) }),
       h('button', { class: 'next', 'aria-label': '다음', onclick: () => step(1) }),
@@ -371,7 +370,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   function renderProfile() {
     const { feed } = game.state;
     let hold;
-    const face = h('div', { class: 'face' }, avatar(RABBIT, 'xl'));
+    const face = h('div', { class: 'face' }, avatar('rabbit', 'xl'));
     // 비상용: 길게 누르면 조종 페이지로 간다. 열쇠를 모르면 쓸 수 없다.
     face.addEventListener('pointerdown', () => { hold = setTimeout(() => link.openControl?.(), 1500); });
     for (const type of ['pointerup', 'pointerleave', 'pointercancel']) face.addEventListener(type, () => clearTimeout(hold));
@@ -379,7 +378,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     screen.replaceChildren(
       h('header', { class: 'top', 'data-view': 'profile' }, h('h1', {}, RABBIT)),
       h('section', { class: 'profile' }, face,
-        counts([['게시물', feed.length], ['팔로워', 1], ['팔로잉', 0]]),
+        counts([['게시물', feed.length], ['팔로워', PEOPLE.length], ['팔로잉', 0]]),
         h('p', {}, h('strong', {}, '유래빗'), '\n', game.state.started ? '도망 중임 찾지 마셈\n(찾아도 됨)' : '아직 아무 짓도 안 함')),
       feed.length
         ? h('div', { class: 'grid' }, [...feed].reverse().map((id) => h('button', { 'aria-label': `${postTime(game.state.openedAt[id])} 게시물 보기`, onclick: () => { go('home'); document.getElementById(`post-${id}`)?.scrollIntoView(); } },
@@ -388,11 +387,13 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     );
   }
 
-  function renderMe() {
+  // 세 사람은 서로 팔로잉하고 토끼도 함께 팔로잉한다. 토끼는 아무도 팔로잉하지 않는다.
+  function renderPerson(who) {
+    const friends = PEOPLE.filter((p) => p !== who);
     screen.replaceChildren(
-      h('header', { class: 'top', 'data-view': 'me' }, h('h1', {}, me())),
-      h('section', { class: 'profile' }, avatar(ME, 'xl'), counts([['게시물', 0], ['팔로워', 1], ['팔로잉', 1]])),
-      h('section', { class: 'follows' }, h('h2', {}, '팔로잉'), rabbitLink()),
+      h('header', { class: 'top', 'data-view': who }, h('h1', {}, nameOf(who))),
+      h('section', { class: 'profile' }, avatar(who, 'xl'), counts([['게시물', 0], ['팔로워', friends.length], ['팔로잉', friends.length + 1]])),
+      h('section', { class: 'follows' }, h('h2', {}, '팔로잉'), [...friends, 'rabbit'].map(personLink)),
       h('p', { class: 'empty' }, '아직 올린 게시물이 없어요'),
     );
   }
@@ -412,7 +413,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     }
     const lines = [DM.found, config.locker ? DM.locker(config.locker) : DM.noLocker, DM.code, DM.oops];
     screen.replaceChildren(
-      h('header', { class: 'top', 'data-view': 'dm' }, avatar(RABBIT, 'sm'), h('h1', {}, RABBIT)),
+      h('header', { class: 'top', 'data-view': 'dm' }, avatar('rabbit', 'sm'), h('h1', {}, RABBIT)),
       open
         ? h('section', { class: 'dm' }, lines.map((line) => h('p', { class: 'bubble' }, line)), state.doneAt ? h('button', { class: 'ask', onclick: showEnding }, '토끼의 편지 다시 보기') : isStar() ? lock() : h('p', { class: 'wait' }, '비밀번호는 생일 주인공만 누를 수 있어요.'))
         : h('p', { class: 'empty' }, '메시지 없음'),
@@ -455,7 +456,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
 
   // 새 문구는 화면 가운데에 나타나고 지난 문구는 위로 올라간다. 손으로 끌면 다시 볼 수 있다.
   async function showEnding() {
-    const list = h('div', { class: 'letters', 'aria-live': 'polite', tabindex: '0', 'aria-label': '토끼의 편지' }, avatar(RABBIT, 'xl'));
+    const list = h('div', { class: 'letters', 'aria-live': 'polite', tabindex: '0', 'aria-label': '토끼의 편지' }, avatar('rabbit', 'xl'));
     const shut = h('button', { class: 'ask', onclick: () => { el.remove(); render(); } }, '닫기');
     const foot = h('div', { class: 'foot' }, shut);
     const sky = h('canvas', { class: 'sky', 'aria-hidden': 'true' });

@@ -5,5 +5,5 @@ import { cp, rm } from 'node:fs/promises';
 const out = 'dist-preview';
 await rm(out, { recursive: true, force: true });
 await cp('preview', out, { recursive: true });
-for (const name of ['js', 'photos', 'icons', 'style.css']) await cp(`public/${name}`, `${out}/${name}`, { recursive: true });
+for (const name of ['js', 'photos', 'icons', 'people', 'style.css']) await cp(`public/${name}`, `${out}/${name}`, { recursive: true });
 console.log(`${out}/ 준비됨`);

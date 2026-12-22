@@ -29,6 +29,7 @@ button:disabled { cursor: default; }
 .nav { position: fixed; z-index: 10; bottom: var(--extra, 0px); left: 50%; translate: -50% 0; width: 100%; max-width: 480px; display: flex; padding-bottom: var(--bottom); background: #fff; border-top: 1px solid var(--line); }
 .nav button { position: relative; flex: 1; height: var(--nav); display: grid; place-items: center; color: var(--ink); }
 .nav .on .icon { fill: currentColor; }
+.nav .on .avatar { outline: 2px solid var(--ink); outline-offset: 2px; }
 .dot { position: absolute; top: 10px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: #e5342a; }
 
 .avatar { display: grid; place-items: center; flex: none; border-radius: 50%; object-fit: cover; width: 34px; height: 34px; }
@@ -137,10 +138,9 @@ button:disabled { cursor: default; }
 .grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .grid .icon { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; color: #fff; filter: drop-shadow(0 1px 2px #000); }
 .user { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.avatar.me { background: #e6e6ea; color: #77777f; }
-.avatar.me .icon { width: 62%; height: 62%; fill: currentColor; stroke: none; }
 .wait { margin-top: 14px; color: var(--soft); font-size: 14px; }
 .follows { padding: 14px 16px; border-block: 1px solid var(--line); }
+.follows .user { width: 100%; min-height: 50px; }
 .follows h2 { margin-bottom: 10px; font-size: 14px; }
 .empty { padding: 80px 20px; text-align: center; color: var(--soft); }
 
