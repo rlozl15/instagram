@@ -1,0 +1,50 @@
+// 조종 페이지 전용. CONTROL_KEY를 아는 사람만 쓸 수 있다.
+import { cleanConfig, COMMANDS, Conflict, newGame, notice, runCommand } from '../lib/game.js';
+import { holdUntilDue, loadSettled, updateGame } from '../lib/due.js';
+import { isHost, json, readJson } from '../lib/http.js';
+import { pushToAll } from '../lib/push.js';
+import { load } from '../lib/store.js';
+
+export async function GET(request) {
+  if (!isHost(request)) return json({ error: 'unauthorized' }, 401);
+  const game = await loadSettled();
+  const query = new URL(request.url).searchParams;
+  if (query.get('have') === `${game.gameId}.${game.rev}`) return json({ same: true });
+  if (!query.has('devices')) return json({ ...game, pushKey: process.env.VAPID_PUBLIC_KEY ?? null });
+  const { devices } = await load('devices', { devices: {} });
+  const list = Object.values(devices)
+    .map(({ subscription, seenAt, installed, role }) => ({ push: Boolean(subscription), seenAt, installed, role }))
+    .sort((a, b) => b.seenAt - a.seenAt);
+  return json({ ...game, devices: list });
+}
+
+export async function POST(request) {
+  if (!isHost(request)) return json({ error: 'unauthorized' }, 401);
+  const body = await readJson(request);
+  if (!body) return json({ error: 'bad request' }, 400);
+
+  if (body.config && typeof body.config === 'object') {
+    return json(await updateGame((g) => ({ ...g, config: { ...g.config, ...cleanConfig(body.config, g.config) } })));
+  }
+  if (body.command === 'wait') return json(await holdUntilDue());
+  if (!COMMANDS.includes(body.command)) return json({ error: 'bad command' }, 400);
+
+  let event = null;
+  let game;
+  try {
+    const run = (g) => {
+      const result = runCommand(g, body.command, { step: body.step, now: Date.now() });
+      event = result.event;
+      return result.game;
+    };
+    game = body.command === 'ping' ? run(await load('game', newGame())) : await updateGame(run);
+  } catch (error) {
+    if (error instanceof Conflict) return json({ error: error.message }, 409);
+    throw error;
+  }
+
+  // 알림이 실패해도 게시글은 이미 올라갔으므로 명령은 성공으로 답한다.
+  const message = notice(event);
+  const push = message ? await pushToAll(message).catch(() => ({ sent: 0, failed: 1 })) : null;
+  return json({ ...game, event, push });
+}
