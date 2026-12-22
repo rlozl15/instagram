@@ -49,9 +49,18 @@ test('게시물 사진이 모두 있다', () => {
   for (const photo of [...Object.values(POSTS), ...FEED].flatMap((p) => p.photos)) assert.ok(existsSync(`public/photos/${photo}.webp`), photo);
 });
 
-test('날짜는 실제로 올라온 날과 시각이다', () => {
-  assert.equal(postTime(Date.parse('2026-12-31T12:34:00+09:00')), '12월 31일 오후 12:34');
-  assert.equal(postTime(Date.parse('2026-12-27T00:05:00+09:00')), '12월 27일 오전 12:05');
+test('올라온 날에는 몇 분 전, 다음 날부터는 날짜로 보인다', () => {
+  const posted = Date.parse('2026-12-31T12:34:00+09:00');
+  const seen = (iso) => postTime(posted, Date.parse(iso));
+  assert.equal(seen('2026-12-31T12:33:58+09:00'), '방금 전', '휴대폰 시계가 조금 느려도');
+  assert.equal(seen('2026-12-31T12:34:59+09:00'), '방금 전');
+  assert.equal(seen('2026-12-31T12:39:00+09:00'), '5분 전');
+  assert.equal(seen('2026-12-31T13:34:00+09:00'), '1시간 전');
+  assert.equal(seen('2026-12-31T23:59:00+09:00'), '11시간 전');
+  assert.equal(seen('2027-01-01T00:00:00+09:00'), '12월 31일');
+});
+
+test('일반 게시물은 그 날짜가 되어야 보인다', () => {
   const at = (day) => Date.parse(`${day}T09:00:00+09:00`);
   assert.equal(isPast('12월 27일', at('2026-12-26')), false);
   assert.equal(isPast('12월 27일', at('2026-12-27')), true);

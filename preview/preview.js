@@ -3,7 +3,7 @@ import { createApp } from './js/app.js';
 import { h } from './js/dom.js';
 import { current, DEFAULT_CONFIG, DEFAULT_NAMES, finish, newState, override, phase, press, settle } from './js/engine.js';
 import { askHint, leaveWords, newTalk, writeComment } from './js/talk.js';
-import { postTime } from './js/time.js';
+import { fullTime } from './js/time.js';
 
 const SPEEDS = {
   빠름: { minutes: 6, lunchEnd: '13:40' },
@@ -29,10 +29,12 @@ const config = { ...DEFAULT_CONFIG, names: DEFAULT_NAMES, locker: '○○' };
 let speed = '보통';
 let gameId = 0;
 let clock;
+let nextDay = false; // 다음 날 다시 열어 본 화면
 let rev = 0;
 let state;
 let talk;
 
+const shown = () => clock + (nextDay ? 24 * 3600000 : 0);
 const view = () => ({ gameId: `preview-${gameId}`, rev: (rev += 1), state: structuredClone(state), comments: structuredClone(talk.comments), hints: { ...talk.hints }, config });
 const user = { role: 'star' };
 const link = {
@@ -54,7 +56,7 @@ const link = {
   },
 };
 
-const app = createApp(document.getElementById('app'), link, { user, now: () => clock });
+const app = createApp(document.getElementById('app'), link, { user, now: shown });
 
 function forward() {
   const now = phase(state);
@@ -80,6 +82,7 @@ function restart() {
   clock = at('12:30');
   state = newState();
   talk = newTalk();
+  nextDay = false;
   press(state, clock, config);
   app.closeSheet();
   app.apply(view());
@@ -91,13 +94,14 @@ function drawBar() {
   const now = phase(state);
   const place = NAMES[current(state) ?? state.feed.at(-1)];
   document.getElementById('bar').replaceChildren(
-    h('p', {}, `미리보기 · ${postTime(clock)} · ${place}`),
+    h('p', {}, `미리보기 · ${fullTime(shown())} · ${place}`),
     h('button', { class: 'go', disabled: now === 'code' || now === 'done', onclick: forward }, LABELS[now]),
     h('div', { class: 'row' },
       Object.keys(SPEEDS).map((name) => h('button', { 'aria-pressed': String(name === speed), onclick: () => { speed = name; restart(); } }, name)),
       h('button', { onclick: restart }, '처음부터')),
     h('div', { class: 'row' }, Object.entries(DEFAULT_NAMES).map(([role, name]) =>
-      h('button', { 'aria-pressed': String(role === user.role), onclick: () => { user.role = role; app.closeSheet(); app.render(); drawBar(); } }, `${name} 화면`))),
+      h('button', { 'aria-pressed': String(role === user.role), onclick: () => { user.role = role; app.closeSheet(); app.render(); drawBar(); } }, `${name} 화면`)),
+      h('button', { 'aria-pressed': String(nextDay), onclick: () => { nextDay = !nextDay; app.closeSheet(); app.render(); drawBar(); } }, '다음 날')),
   );
 }
 

@@ -29,6 +29,8 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   let typing = null; // 토끼가 답글을 쓰고 있는 곳 {post, to}
   const cards = new Map();
 
+  const when = (at) => postTime(at, now());
+
   // ---------- 틀 ----------
   const feedEl = h('div', { class: 'feed' });
   const screen = h('main', { class: 'screen' });
@@ -165,7 +167,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
         status, talk, time));
     const refresh = () => {
       const { solvedAt, arrivedAt, openedAt } = game.state;
-      time.textContent = postTime(openedAt[id]);
+      time.textContent = when(openedAt[id]);
       status.textContent = arrivedAt[id] ? '맞혔지만 토끼가 도망갔어요' : solvedAt[id] ? '정답이에요! 이제 토끼를 잡으러 가요' : '';
       fillTalk(talk, id);
     };
@@ -287,8 +289,8 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       const left = (rabbitPost?.hints.length ?? 0) - hintsUsed(id);
       const atEnd = shown < 0 || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
       list.replaceChildren(
-        rabbitPost ? line('rabbit', rabbitPost.caption.join('\n'), postTime(game.state.openedAt[id])) : line(id, plain.caption, plain.date),
-        ...items.map((c) => line(c.who, c.text, c.at ? postTime(c.at) : plain.date, c.right)),
+        rabbitPost ? line('rabbit', rabbitPost.caption.join('\n'), when(game.state.openedAt[id])) : line(id, plain.caption, plain.date),
+        ...items.map((c) => line(c.who, c.text, c.at ? when(c.at) : plain.date, c.right)),
         busy ? h('p', { class: 'typing' }, `${RABBIT}님이 입력 중`) : '',
       );
       const { solvedAt, arrivedAt } = game.state;
@@ -332,7 +334,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     };
     const el = h('div', { class: 'viewer', role: 'dialog', 'aria-label': '스토리' },
       h('img', { src: `photos/${photo}.webp`, alt: '' }), bars,
-      h('div', { class: 'who' }, avatar('rabbit', 'sm'), h('strong', {}, RABBIT), h('time', {}, postTime(story.at))),
+      h('div', { class: 'who' }, avatar('rabbit', 'sm'), h('strong', {}, RABBIT), h('time', {}, when(story.at))),
       text,
       h('button', { class: 'prev', 'aria-label': '이전', onclick: () => step(-1) }),
       h('button', { class: 'next', 'aria-label': '다음', onclick: () => step(1) }),
@@ -385,7 +387,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
         counts([['게시물', feed.length], ['팔로워', PEOPLE.length], ['팔로잉', 0]]),
         h('p', {}, h('strong', {}, '유래빗'), '\n', game.state.started ? '도망 중임 찾지 마셈\n(찾아도 됨)' : '아직 아무 짓도 안 함')),
       feed.length
-        ? h('div', { class: 'grid' }, [...feed].reverse().map((id) => h('button', { 'aria-label': `${postTime(game.state.openedAt[id])} 게시물 보기`, onclick: () => { go('home'); document.getElementById(`post-${id}`)?.scrollIntoView(); } },
+        ? h('div', { class: 'grid' }, [...feed].reverse().map((id) => h('button', { 'aria-label': `${when(game.state.openedAt[id])} 게시물 보기`, onclick: () => { go('home'); document.getElementById(`post-${id}`)?.scrollIntoView(); } },
           h('img', { src: `photos/${POSTS[id].photos[0]}.webp`, alt: '' }), icon('layers'))))
         : h('p', { class: 'empty' }, '게시물 없음'),
     );
@@ -531,6 +533,13 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     button.addEventListener('click', () => { button.remove(); action(); });
     root.append(button);
   }
+
+  // 'N분 전'이 멈춰 있지 않게 가끔 시간만 새로 적는다.
+  setInterval(() => {
+    if (!game || document.hidden) return;
+    if (view === 'home') renderHome();
+    sheet?.refresh?.();
+  }, 30000);
 
   return { apply, render, openSheet, closeSheet, phase: () => (game ? phase(game.state) : null) };
 }
