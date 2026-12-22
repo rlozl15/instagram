@@ -1,0 +1,61 @@
+const CACHE = 'urabbit-v1';
+const PHOTOS = ['b2-1', 'b2-2', 'b2-3', 'b1-1', 'b1-2', 'b1-3', 'f4-1', 'f4-2', 'f5-1', 'f5-2', 'v-1', 'v-2', 'v-3', 'f6-1', 'f6-2', 'f1-1', 'f1-2', 'lk-1', 'lk-2', 'pizza-1', 'star-1', 'star-2', 'cat-1', 'cat-2', 'record-1', 'neon-1', 'bird-1', 'garden-1', 'sunset-1'];
+const SHELL = ['/', '/style.css', ...['main', 'app', 'content', 'dom', 'engine', 'feed', 'save', 'time'].map((name) => `/js/${name}.js`), '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((cache) => cache.addAll([...SHELL, ...PHOTOS.map((p) => `/photos/${p}.webp`)]))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// 새 버전을 먼저 받고, 신호가 약하면 저장해 둔 것을 쓴다. 사진은 바뀌지 않으니 저장본을 먼저 쓴다.
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/control') || url.pathname.startsWith('/js/control')) return;
+  if (url.pathname.startsWith('/photos/')) {
+    event.respondWith(caches.match(event.request).then((hit) => hit ?? fetch(event.request)));
+    return;
+  }
+  event.respondWith(
+    fetch(event.request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(url.pathname, copy)));
+        }
+        return response;
+      })
+      .catch(() => caches.match(url.pathname).then((hit) => hit ?? Response.error())),
+  );
+});
+
+self.addEventListener('push', (event) => {
+  const message = event.data?.json() ?? { title: 'urabbit', body: '새 게시물 올림' };
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(message.title, { body: message.body, icon: '/icons/icon-192.png', tag: 'tokki' }),
+      self.clients.matchAll({ type: 'window' }).then((all) => all.forEach((client) => client.postMessage('sync'))),
+    ]),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then((all) => {
+      const open = all.find((client) => !new URL(client.url).pathname.startsWith('/control'));
+      return open ? open.focus() : self.clients.openWindow('/');
+    }),
+  );
+});

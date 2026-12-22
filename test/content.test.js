@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import test from 'node:test';
+import { ENDING, isAnswer, isChat, POSTS, REPLIES, STORIES } from '../public/js/content.js';
+import { FEED } from '../public/js/feed.js';
+import { draw } from '../public/js/save.js';
+import { isPast, postTime } from '../public/js/time.js';
+
+test('장소 단어만 맞으면 층이 없어도 정답이다', () => {
+  const right = {
+    b2: ['너 지금 더현대지하입구에 있지?', '백화점 입구?', '지하 2층'],
+    b1: ['태국 음식 트럭 앞인가?', '지하 1층'],
+    f4: ['핫도그 가게 앞인가?', '4층에 숨었지?'],
+    f5: ['치이카와 병원 갔어?'],
+    v: ['크리스마스 빌리지', '뉴욕 지하철 탔어?'],
+    f6: ['책 있는 데지?'],
+    f1: ['폭포 앞인가?', '1층'],
+    lk: ['사물함 앞인가?', '물품보관함'],
+  };
+  for (const [id, texts] of Object.entries(right)) for (const text of texts) assert.ok(isAnswer(id, text), `${id}: ${text}`);
+});
+
+test('다른 층이나 잡담은 정답이 아니다', () => {
+  for (const [id, text] of [['f4', '14층'], ['f1', '지하 1층'], ['f1', '11층'], ['f5', 'ㅋㅋㅋ'], ['b1', '3층인가?'], ['lk', '너 누구야']]) {
+    assert.equal(isAnswer(id, text), false, `${id}: ${text}`);
+  }
+});
+
+test('마지막 힌트대로 쓰면 반드시 정답이다', () => {
+  for (const [id, post] of Object.entries(POSTS)) assert.ok(isAnswer(id, post.hints.at(-1).match(/"(.+)"/)[1]), id);
+});
+
+test('잡담과 틀린 장소를 구분한다', () => {
+  for (const text of ['ㅋㅋㅋㅋ', '너 누구야', '열쇠 내놔']) assert.ok(isChat(text), text);
+  for (const text of ['3층에 있지', '화장실이지?', '왜 거기 있어 3층이지']) assert.equal(isChat(text), false, text);
+});
+
+test('답글은 상황마다 여덟 개이고, 다 쓰기 전에는 반복되지 않는다', () => {
+  for (const [kind, lines] of Object.entries({ ...REPLIES, ENDING })) assert.equal(new Set(lines).size, 8, kind);
+  const bags = {};
+  assert.equal(new Set(Array.from({ length: 8 }, () => draw(bags, 'wrong', REPLIES.wrong))).size, 8);
+});
+
+test('친구가 보는 문구에 깜짝 선물 이야기가 없다', () => {
+  assert.doesNotMatch(JSON.stringify([POSTS, STORIES, REPLIES, ENDING, FEED]), /케이크|냉장/);
+});
+
+test('게시물 사진이 모두 있다', () => {
+  for (const photo of [...Object.values(POSTS), ...FEED].flatMap((p) => p.photos)) assert.ok(existsSync(`public/photos/${photo}.webp`), photo);
+});
+
+test('날짜는 실제로 올라온 날과 시각이다', () => {
+  assert.equal(postTime(Date.parse('2026-12-31T12:34:00+09:00')), '12월 31일 오후 12:34');
+  assert.equal(postTime(Date.parse('2026-12-27T00:05:00+09:00')), '12월 27일 오전 12:05');
+  const at = (day) => Date.parse(`${day}T09:00:00+09:00`);
+  assert.equal(isPast('12월 27일', at('2026-12-26')), false);
+  assert.equal(isPast('12월 27일', at('2026-12-27')), true);
+  assert.equal(isPast('12월 27일', at('2027-01-02')), true);
+});

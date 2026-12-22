@@ -1,0 +1,172 @@
+// 게시물이 열리는 순서를 정하는 순수 함수 모음. 화면과 서버를 모른다.
+
+export const BEFORE = ['b2', 'b1'];
+export const MOVABLE = ['f4', 'f5', 'f6'];
+export const AFTER = ['f1', 'lk'];
+const LATE_ORDER = ['f5', 'f6', 'f4'];
+
+export const DEFAULT_CONFIG = { villageAt: '14:20', minutes: 10 };
+
+export const newState = () => ({
+  started: false,
+  step: 0, // 조종 버튼이 실행된 횟수. 두 번 눌림을 막는 데 쓴다.
+  feed: [], // 열린 순서대로
+  openedAt: {},
+  solvedAt: {}, // 댓글로 맞힌 시각
+  arrivedAt: {}, // 쫓아가 도착한 시각
+  lunch: 'before', // before | on | done
+  deferred: [], // 빌리지 뒤로 미룬 곳
+  resting: false,
+  story: null, // {id, at}
+  doneAt: null,
+});
+
+const toMinutes = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+};
+
+// 휴대폰 시간대와 상관없이 한국 시각으로 계산한다.
+export const seoulMinutes = (now) => ((now / 60000 + 9 * 60) % 1440 + 1440) % 1440;
+
+const slack = (now, config) => toMinutes(config.villageAt) - seoulMinutes(now);
+
+export const current = (s) => s.feed.find((id) => !s.solvedAt[id]) ?? null;
+
+// 한 장소에 걸릴 시간. 기본값에서 시작해 실제로 맞히고 쫓아간 시간을 섞는다.
+export function pace(s, config) {
+  const seen = ['b2', ...MOVABLE]
+    .filter((id) => s.arrivedAt[id] && s.openedAt[id])
+    .map((id) => Math.min(25, Math.max(3, (s.arrivedAt[id] - s.openedAt[id]) / 60000)));
+  return (config.minutes + seen.reduce((a, b) => a + b, 0)) / (seen.length + 1);
+}
+
+export function phase(s) {
+  if (!s.started) return 'waiting';
+  if (s.doneAt) return 'done';
+  if (current(s)) return 'guessing';
+  if (s.arrivedAt.lk) return 'code';
+  if (s.lunch === 'on') return 'lunch';
+  if (s.resting) return 'rest';
+  return 'chasing';
+}
+
+export const villageDue = (s, now, config) => s.started && !s.openedAt.v && slack(now, config) <= 0;
+
+function open(s, id, now) {
+  s.feed.push(id);
+  s.openedAt[id] = now;
+  s.resting = false;
+  if (id === 'v') s.lunch = 'done';
+}
+
+function defer(s, id) {
+  s.feed = s.feed.filter((x) => x !== id);
+  delete s.openedAt[id];
+  s.deferred = [...s.deferred.filter((x) => x !== id), id];
+}
+
+function next(s, now, config) {
+  const todo = (id) => !s.solvedAt[id];
+  if (!s.openedAt.v) {
+    const left = slack(now, config);
+    if (left <= 0) return 'v';
+    const fixed = BEFORE.find(todo);
+    if (fixed) return fixed;
+    if (s.lunch !== 'done') return null;
+    const candidates = MOVABLE.filter((id) => todo(id) && !s.deferred.includes(id));
+    if (candidates.length === 0) {
+      if (s.deferred.length === 0 && left >= pace(s, config)) return 'rest';
+      return 'v';
+    }
+    return left < pace(s, config) ? 'v' : candidates[0];
+  }
+  // 빌리지 뒤에 다시 미룬 곳은 남은 이동 장소 중 맨 마지막으로 보낸다.
+  const late = LATE_ORDER.filter((id) => todo(id));
+  late.sort((a, b) => (s.last === a) - (s.last === b));
+  return [...BEFORE.filter(todo), ...late, ...AFTER.filter(todo)][0] ?? null;
+}
+
+// 조종 버튼 하나로 게임을 한 걸음 진행한다. 아직 못 맞혀서 할 일이 없으면 null.
+// 일어난 일: {type: 'start'|'open'|'resume'|'rush'|'rest'|'dm', id}
+export function press(s, now, config) {
+  const event = decide(s, now, config);
+  if (event) s.step += 1;
+  return event;
+}
+
+function decide(s, now, config) {
+  if (!s.started) {
+    s.started = true;
+    open(s, 'b2', now);
+    return { type: 'start', id: 'b2' };
+  }
+  const cur = current(s);
+  if (cur) return villageDue(s, now, config) ? rush(s, cur, now) : null;
+
+  const last = s.feed.at(-1);
+  if (s.arrivedAt.lk) return null;
+  s.arrivedAt[last] ??= now;
+  if (last === 'lk') return { type: 'dm', id: 'lk' };
+
+  const wasLunch = s.lunch === 'on';
+  if (wasLunch) s.lunch = 'done';
+  let id = next(s, now, config);
+  if (id === 'rest') {
+    if (!s.resting) {
+      s.resting = true;
+      s.story = { id: 'rest', at: now };
+      return { type: 'rest' };
+    }
+    id = 'v'; // 쉬는 중에 다시 누르면 기다리지 않고 연다.
+  }
+  open(s, id, now);
+  if (wasLunch) s.story = { id: 'resume', at: now };
+  return { type: wasLunch ? 'resume' : 'open', id };
+}
+
+function rush(s, cur, now) {
+  if (cur) defer(s, cur);
+  open(s, 'v', now);
+  s.story = { id: 'rush', at: now };
+  return { type: 'rush', id: 'v' };
+}
+
+export function solve(s, id, now) {
+  if (!s.started || current(s) !== id) return false;
+  s.solvedAt[id] = now;
+  if (id === 'b1' && s.lunch === 'before' && !s.openedAt.v) {
+    s.lunch = 'on';
+    s.story = { id: 'lunch', at: now };
+  }
+  return true;
+}
+
+// 자동 순서가 맞지 않을 때 쓰는 비상 명령. 실행하지 않았으면 null.
+export function override(s, type, now) {
+  if (!s.started || s.doneAt) return null;
+  const cur = current(s);
+  let event = null;
+  if (type === 'village' && !s.openedAt.v) {
+    const last = s.feed.at(-1);
+    if (!cur && last) s.arrivedAt[last] ??= now;
+    event = rush(s, cur, now);
+  }
+  if (type === 'defer' && MOVABLE.includes(cur)) {
+    defer(s, cur);
+    s.last = cur;
+    event = { type: 'defer', id: cur };
+  }
+  if (type === 'pass' && cur) {
+    solve(s, cur, now);
+    event = { type: 'pass', id: cur };
+  }
+  if (event) s.step += 1;
+  return event;
+}
+
+export function finish(s, now) {
+  if (!s.arrivedAt.lk || s.doneAt) return false;
+  s.doneAt = now;
+  return true;
+}
