@@ -71,8 +71,6 @@ button:disabled { cursor: default; }
 .caption { margin-top: 4px; white-space: pre-line; }
 .clue { width: 44px; height: 40px; margin: 4px 0 0 -9px; font-size: 22px; line-height: 1; }
 .ask { width: 100%; min-height: 46px; margin-top: 12px; border-radius: 12px; background: var(--accent-ink); color: #fff; font-weight: 700; }
-.found { margin-top: 10px; color: var(--accent-ink); font-weight: 700; font-size: 14px; }
-.found:empty { display: none; }
 .talk { margin-top: 8px; font-size: 14px; }
 .more { min-height: 36px; color: var(--soft); font-size: 14px; text-align: left; }
 .when { display: block; margin-top: 6px; color: var(--soft); font-size: 12px; }
@@ -92,8 +90,6 @@ button:disabled { cursor: default; }
 .line p { white-space: pre-line; }
 .line time { color: var(--soft); font-size: 12px; }
 .right { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 10px; background: #1f7a4d; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; }
-.verdict { margin: 0 16px 8px; padding: 12px; border-radius: 12px; background: #e2f5ea; color: #155c39; font-weight: 700; font-size: 15px; text-align: center; animation: arrive .4s ease-out; }
-.verdict[hidden] { display: none; }
 .typing { color: var(--soft); font-size: 13px; padding-left: 40px; }
 .typing::after { content: '...'; }
 .hint { min-height: 44px; margin: 0 16px 8px; border-radius: 12px; background: var(--tint); color: var(--accent-ink); font-weight: 700; font-size: 14px; }

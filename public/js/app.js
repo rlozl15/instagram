@@ -152,7 +152,6 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
 
   function rabbitCard(id) {
     const post = POSTS[id];
-    const status = h('p', { class: 'found' });
     const talk = h('div', { class: 'talk' });
     const time = h('time', { class: 'when' });
     const el = h('article', { class: 'post rabbit', id: `post-${id}` },
@@ -164,11 +163,9 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
         h('p', { class: 'likes' }, `좋아요 ${post.likes}개`),
         h('p', { class: 'caption' }, h('strong', {}, RABBIT), ' ', post.caption.join('\n')),
         post.key && h('button', { class: 'clue', 'aria-label': '열쇠 수첩 열기', onclick: openNotebook }, '🔑'),
-        status, talk, time));
+        talk, time));
     const refresh = () => {
-      const { solvedAt, arrivedAt, openedAt } = game.state;
-      time.textContent = when(openedAt[id]);
-      status.textContent = arrivedAt[id] ? '맞혔지만 토끼가 도망갔어요' : solvedAt[id] ? '정답이에요! 이제 토끼를 잡으러 가요' : '';
+      time.textContent = when(game.state.openedAt[id]);
       fillTalk(talk, id);
     };
     return { el, refresh };
@@ -278,11 +275,10 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       },
     }, input, send);
     let shown = -1;
-    const verdict = h('p', { class: 'verdict', role: 'status' });
     const line = (who, text, at, right) => h('div', { class: 'line' }, avatar(who, 'sm'),
       h('div', {}, h('p', {}, h('strong', {}, nameOf(who)), ' ', text, right && h('span', { class: 'right' }, '정답')), h('time', {}, at)));
     if (id === game.state.feed.at(-1)) clearPill();
-    openSheet('댓글', h('div', { class: 'talkbox' }, list, verdict, hintButton, form), () => {
+    openSheet('댓글', h('div', { class: 'talkbox' }, list, hintButton, form), () => {
       const items = commentsOn(id);
       const busy = typing?.post === id;
       const guessing = isStar() && current(game.state) === id;
@@ -293,9 +289,6 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
         ...items.map((c) => line(c.who, c.text, c.at ? when(c.at) : plain.date, c.right)),
         busy ? h('p', { class: 'typing' }, `${RABBIT}님이 입력 중`) : '',
       );
-      const { solvedAt, arrivedAt } = game.state;
-      verdict.hidden = busy || !solvedAt[id];
-      verdict.textContent = arrivedAt[id] ? '맞혔지만 토끼가 도망갔어요' : '정답이에요! 이제 토끼를 잡으러 가요';
       hintButton.hidden = !guessing;
       hintButton.disabled = Boolean(typing) || left === 0;
       hintButton.textContent = left > 0 ? `힌트 보기 (${left}번 남음)` : '힌트를 다 썼음';
