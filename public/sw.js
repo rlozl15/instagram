@@ -5,7 +5,7 @@ const SHELL = ['/', '/friend', '/style.css', ...['main', 'app', 'content', 'dom'
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll([...SHELL, ...PHOTOS.map((p) => `/photos/${p}.webp`)]))
+      .then((cache) => cache.addAll(SHELL))
       .then(() => self.skipWaiting()),
   );
 });
@@ -39,6 +39,16 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(url.pathname).then((hit) => hit ?? Response.error())),
   );
 });
+
+// 사진은 양이 많아 알림 준비를 늦추지 않게 나중에 따로 받아 둔다.
+async function savePhotos() {
+  const cache = await caches.open(CACHE);
+  for (const name of PHOTOS) {
+    const url = `/photos/${name}.webp`;
+    if (!(await cache.match(url))) await cache.add(url).catch(() => {});
+  }
+}
+self.addEventListener('message', (event) => event.data === 'photos' && event.waitUntil(savePhotos()));
 
 self.addEventListener('push', (event) => {
   const message = event.data?.json() ?? { title: 'urabbit', body: '새 게시물 올림' };
