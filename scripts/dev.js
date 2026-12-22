@@ -8,6 +8,10 @@ process.env.CONTROL_KEY ??= 'dev';
 const port = Number(process.env.PORT ?? 3000);
 const root = path.resolve('public');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+// vercel.json의 주소 바꾸기를 똑같이 따른다.
+const { rewrites } = JSON.parse(await readFile('vercel.json', 'utf8'));
+const rewrite = (pathname) => rewrites.find(({ source }) => new RegExp(`^${source.replace('.', '\\.').replace(':key', '[^/]+')}$`).test(pathname))?.destination ?? pathname;
+const { homeOf } = await import('../lib/http.js');
 const APIS = ['state', 'play', 'device', 'control'];
 
 createServer(async (req, res) => {
@@ -23,8 +27,9 @@ createServer(async (req, res) => {
       const response = await handler(new Request(url, { method: req.method, headers: req.headers, body }));
       return res.writeHead(response.status, Object.fromEntries(response.headers)).end(await response.text());
     }
-    let file = path.join(root, decodeURIComponent(url.pathname));
-    if (url.pathname === '/') file = path.join(root, 'index.html');
+    const pathname = rewrite(url.pathname);
+    let file = path.join(root, decodeURIComponent(pathname));
+    if (pathname === '/') file = path.join(root, 'index.html');
     else if (!path.extname(file)) file += '.html';
     if (!file.startsWith(root)) return res.writeHead(403).end();
     const data = await readFile(file);
@@ -33,4 +38,4 @@ createServer(async (req, res) => {
     if (error.code !== 'ENOENT') console.error(error);
     return res.writeHead(error.code === 'ENOENT' ? 404 : 500).end();
   }
-}).listen(port, () => console.log(`http://localhost:${port}`));
+}).listen(port, () => ['star', 'guest', 'host'].forEach((role) => console.log(`http://localhost:${port}${homeOf(role)}`)));

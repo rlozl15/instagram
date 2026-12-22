@@ -18,6 +18,9 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// 초대 링크 화면을 아직 저장하지 못했으면 열쇠 없는 같은 화면을 쓴다.
+const plainPath = (path) => (path.endsWith('/hannah') ? '/friend' : path.endsWith('/yellny') ? '/' : path);
+
 // 새 버전을 먼저 받고, 신호가 약하면 저장해 둔 것을 쓴다. 사진은 바뀌지 않으니 저장본을 먼저 쓴다.
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
@@ -36,7 +39,7 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(url.pathname).then((hit) => hit ?? Response.error())),
+      .catch(async () => (await caches.match(url.pathname)) ?? (await caches.match(plainPath(url.pathname))) ?? Response.error()),
   );
 });
 

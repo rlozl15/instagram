@@ -10,17 +10,19 @@ const state = await import('../api/state.js');
 const play = await import('../api/play.js');
 const device = await import('../api/device.js');
 const control = await import('../api/control.js');
+const { homeOf } = await import('../lib/http.js');
 const { isPushEndpoint } = await import('../lib/push.js');
 const { load, update } = await import('../lib/store.js');
 
 const request = (body, headers = {}) => new Request('http://localhost/api?devices=1', body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
 const host = (body) => (body ? control.POST(request(body, { 'x-control-key': 'test-key' })) : control.GET(request(null, { 'x-control-key': 'test-key' })));
-const read = async () => (await state.GET(request())).json();
+const as = (who) => (who === 'host' ? { 'x-control-key': 'test-key' } : { 'x-invite-key': homeOf(who).split('/')[1] });
+const read = async () => (await state.GET(request(null, as('guest')))).json();
 let count = 0;
 const write = (post, text, more = {}) => ({ id: `comment-${(count += 1)}`, post, who: 'star', text, ...more });
 const guest = { who: 'guest' };
 const answers = { b2: '더현대', b1: '지하 1층', f4: '4층', f5: '치이카와', v: '빌리지', f6: '6층', f1: '1층', lk: '사물함' };
-const say = async (comment) => play.POST(request({ gameId: (await read()).gameId, comment }));
+const say = async (comment) => play.POST(request({ gameId: (await read()).gameId, comment }, as(comment.who)));
 const next = async () => host({ command: 'next', step: (await read()).state.step });
 
 test('열쇠가 없거나 틀리면 조종할 수 없다', async () => {
@@ -51,13 +53,13 @@ test('처음부터 끝까지: 조종 버튼으로 글이 올라오고 사물함 
   assert.equal(game.state.feed.length, 8);
   assert.equal(game.config.locker, '27');
 
-  await play.POST(request({ gameId: game.gameId, done: true }));
+  await play.POST(request({ gameId: game.gameId, done: true }, as('star')));
   assert.ok((await read()).state.doneAt);
   assert.equal((await host({ command: 'reset' })).status, 200);
   game = await read();
   assert.equal(game.gameId, 2);
   assert.equal(game.state.started, false);
-  assert.equal((await play.POST(request({ gameId: 1, comment: write('b2', '더현대') }))).status, 409, '지난 게임의 답은 받지 않는다');
+  assert.equal((await play.POST(request({ gameId: 1, comment: write('b2', '더현대') }, as('star')))).status, 409, '지난 게임의 답은 받지 않는다');
 });
 
 test('알림 주소는 알려진 알림 서버만 받는다', async () => {
@@ -65,9 +67,9 @@ test('알림 주소는 알려진 알림 서버만 받는다', async () => {
   assert.equal(isPushEndpoint('https://evil.example/web.push.apple.com'), false);
   assert.equal(isPushEndpoint('http://web.push.apple.com/abc'), false);
   const bad = { id: 'device-0001', subscription: { endpoint: 'https://evil.example/', keys: { p256dh: 'a', auth: 'b' } } };
-  assert.equal((await device.POST(request(bad))).status, 400);
+  assert.equal((await device.POST(request(bad, as('star')))).status, 400);
   const good = { id: 'device-0001', installed: true, subscription: { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: 'a', auth: 'b' } } };
-  assert.equal((await device.POST(request(good))).status, 200);
+  assert.equal((await device.POST(request(good, as('star')))).status, 200);
   const { devices } = await (await host()).json();
   assert.deepEqual([devices[0].push, devices[0].installed, 'endpoint' in devices[0]], [true, true, false]);
 });
@@ -112,7 +114,6 @@ test('일반 게시물에도 댓글이 달리고 토끼는 답하지 않는다. 
   await say(write('f1', '폭포'));
   await say(write('없는글', '안녕', guest));
   assert.deepEqual((await read()).comments.map((c) => [c.post, c.who]), [['lp.side_b', 'star']]);
-  assert.equal((await say(write('lp.side_b', '토끼인 척', { who: 'rabbit' }))).status, 400);
 });
 
 test('같은 댓글과 힌트가 두 번 와도 한 번만 남는다', async () => {
@@ -124,15 +125,15 @@ test('같은 댓글과 힌트가 두 번 와도 한 번만 남는다', async () 
   const { gameId, comments } = await read();
   assert.equal(comments.length, 2);
   const hint = { gameId, hint: { post: 'b2', used: 0 } };
-  await play.POST(request(hint));
-  await play.POST(request(hint));
+  await play.POST(request(hint, as('star')));
+  await play.POST(request(hint, as('star')));
   const game = await read();
   assert.deepEqual([game.hints.b2, game.comments.length], [1, 4]);
 });
 
 test('바뀐 것이 없으면 짧게 답한다', async () => {
   const { gameId, rev } = await read();
-  const ask = () => state.GET(new Request(`http://localhost/api/state?have=${gameId}.${rev}`)).then((r) => r.json());
+  const ask = () => state.GET(new Request(`http://localhost/api/state?have=${gameId}.${rev}`, { headers: as('star') })).then((r) => r.json());
   assert.deepEqual(await ask(), { same: true });
   await say(write('lp.side_b', '하나 더', guest));
   assert.equal((await ask()).rev, rev + 1);
@@ -141,7 +142,7 @@ test('바뀐 것이 없으면 짧게 답한다', async () => {
 test('여러 명이 동시에 댓글을 남겨도 사라지지 않는다', async () => {
   await host({ command: 'reset' });
   const { gameId } = await read();
-  const all = Array.from({ length: 12 }, (_, i) => play.POST(request({ gameId, comment: write('lp.side_b', `댓글 ${i}`, guest) })));
+  const all = Array.from({ length: 12 }, (_, i) => play.POST(request({ gameId, comment: write('lp.side_b', `댓글 ${i}`, guest) }, as('guest'))));
   await Promise.all(all);
   assert.equal((await read()).comments.length, 12);
 });
@@ -179,7 +180,7 @@ test('정답 댓글에는 표시가 남고, 맞힌 뒤의 말에는 맞혔다는
 });
 
 test('같은 휴대폰이 나중에 보낸 알림 등록과 다른 휴대폰도 저장된다', async () => {
-  const hello = (body) => device.POST(new Request('http://x/api/device', { method: 'POST', body: JSON.stringify(body) }));
+  const hello = ({ role, ...body }) => device.POST(request(body, as(role)));
   const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/later', keys: { p256dh: 'a', auth: 'b' } };
   await hello({ id: 'later-phone', installed: false, role: 'star' });
   await hello({ id: 'later-phone', installed: true, role: 'star', subscription });
@@ -193,4 +194,48 @@ test('같은 휴대폰이 나중에 보낸 알림 등록과 다른 휴대폰도 
     delete doc.devices['second-phone'];
     return doc;
   });
+});
+
+test('열쇠가 없거나 틀리면 피드도 볼 수 없고 댓글, 힌트, 완료, 기기 등록도 안 된다', async () => {
+  await host({ command: 'reset' });
+  await next();
+  const { gameId, rev } = await read();
+  const device1 = { id: 'stranger-1', installed: true };
+  for (const headers of [{}, { 'x-invite-key': 'nope' }, { 'x-invite-key': 'undefined' }]) {
+    assert.equal((await state.GET(request(null, headers))).status, 401);
+    for (const body of [{ comment: write('b2', '더현대') }, { hint: { post: 'b2', used: 0 } }, { done: true }]) {
+      assert.equal((await play.POST(request({ gameId, ...body }, headers))).status, 401);
+    }
+    assert.equal((await device.POST(request(device1, headers))).status, 401);
+    assert.equal((await control.GET(request(null, headers))).status, 401);
+  }
+  assert.equal((await read()).rev, rev);
+});
+
+test('친구가 생일 주인공인 척해도 친구로 남고, 힌트와 완료는 주인공만 할 수 있다', async () => {
+  await host({ command: 'reset' });
+  await next();
+  const { gameId } = await read();
+  assert.equal((await play.POST(request({ gameId, comment: write('b2', '더현대') }, as('guest')))).status, 200);
+  const game = await read();
+  assert.deepEqual([game.comments.map((c) => c.who), game.state.solvedAt], [['guest'], {}]);
+  assert.equal((await play.POST(request({ gameId, hint: { post: 'b2', used: 0 } }, as('guest')))).status, 403);
+  assert.equal((await play.POST(request({ gameId, done: true }, as('guest')))).status, 403);
+  assert.equal((await control.POST(request({ command: 'reset' }, as('star')))).status, 401, '초대 열쇠로는 조종할 수 없다');
+});
+
+test('한 사람이 휴대폰을 많이 등록해도 다른 사람의 휴대폰은 남는다', async () => {
+  await device.POST(request({ id: 'star-phone', installed: true }, as('star')));
+  for (let i = 0; i < 25; i += 1) await device.POST(request({ id: `guest-phone-${i}`, installed: true }, as('guest')));
+  const { devices } = await load('devices', { devices: {} });
+  assert.equal(devices['star-phone'].role, 'star');
+  assert.equal(Object.values(devices).filter((d) => d.role === 'guest').length, 8);
+});
+
+test('조종 열쇠를 가진 사람에게만 초대 링크를 알려 준다', async () => {
+  const { links } = await (await host()).json();
+  assert.match(links.star, /^\/[0-9a-f]{16}\/yellny$/);
+  assert.match(links.guest, /^\/[0-9a-f]{16}\/hannah$/);
+  assert.notEqual(links.star.split('/')[1], links.guest.split('/')[1]);
+  assert.equal('links' in (await read()), false);
 });

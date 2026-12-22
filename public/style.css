@@ -179,6 +179,7 @@ button:disabled { cursor: default; }
 
 #app[data-offline]::before { content: '연결 중이에요. 신호가 잡히면 바로 열려요.'; display: block; padding: 40vh 24px 0; text-align: center; color: var(--soft); }
 #app[data-offline] .nav { display: none; }
+.closed { padding: 40vh 24px 0; text-align: center; color: var(--soft); }
 
 /* 내 화면(/me)에만 있는 진행 버튼 */
 :root:has(#host) { --extra: calc(92px + var(--bottom)); }

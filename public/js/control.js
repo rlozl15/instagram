@@ -8,6 +8,7 @@ const buzz = (pattern) => navigator.vibrate?.(pattern);
 
 let game = null;
 let devices = [];
+let links = {};
 let message = '';
 let busy = false;
 let timer;
@@ -21,6 +22,7 @@ async function refresh(withDevices = false) {
   try {
     const next = await call(null, withDevices ? '?devices=1' : '');
     if (next.devices) devices = next.devices;
+    if (next.links) links = next.links;
     game = next;
     hold(game, () => refresh());
     draw();
@@ -105,6 +107,16 @@ function askKey(note = '') {
     }, h('label', {}, '조종 열쇠', input), h('p', { class: 'warn', role: 'alert' }, note), h('button', { type: 'submit' }, '들어가기'))));
 }
 
+async function copy(button, text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = '복사됨';
+  } catch {
+    button.textContent = '길게 눌러 복사';
+  }
+  setTimeout(() => { button.textContent = '복사'; }, 2000);
+}
+
 let layout = null;
 function build() {
   const field = (name, label, props) => {
@@ -145,8 +157,10 @@ function build() {
     h('section', {}, h('h2', {}, '오늘 정할 것'), lockerLabel, h('div', { class: 'two' }, villageLabel, minutesLabel, starLabel, guestLabel, hostLabel), h('button', { onclick: save }, '저장')),
     h('section', {}, h('h2', {}, '비상 버튼'), h('div', { class: 'two' }, layout.village, layout.defer, layout.pass, layout.ping), layout.reset),
     h('section', {}, h('h2', {}, '접속한 휴대폰'), layout.phones, h('button', { onclick: () => refresh(true) }, '새로 확인')),
-    h('section', {}, h('h2', {}, '들어오는 주소'), [['star', '/'], ['guest', '/friend'], ['host', '/me']].map(([who, path]) =>
-      h('p', {}, `${game.config.names[who]}: `, h('a', { href: path }, location.origin + path))), h('p', { class: 'soft' }, '내 주소는 조종 열쇠를 넣은 이 휴대폰에서만 열려요.')));
+    h('section', {}, h('h2', {}, '들어오는 주소'), Object.entries(links).map(([who, path]) => h('div', { class: 'invite' },
+      h('p', {}, h('strong', {}, game.config.names[who]), h('a', { href: path }, location.origin + path)),
+      who !== 'host' && h('button', { onclick: (event) => copy(event.target, location.origin + path) }, '복사'))),
+    h('p', { class: 'soft' }, '링크마다 그 사람의 열쇠가 들어 있으니 본인에게만 보내세요. 내 주소는 조종 열쇠를 넣은 휴대폰에서만 열려요.')));
 }
 
 function draw() {

@@ -1,15 +1,17 @@
 // 친구 화면이 열렸다는 것과 알림 주소를 알린다.
-import { json, readJson } from '../lib/http.js';
+import { json, readJson, roleOf } from '../lib/http.js';
 import { isPushEndpoint } from '../lib/push.js';
 import { update } from '../lib/store.js';
 
-const MAX_DEVICES = 20;
+const MAX_DEVICES = 8; // 한 사람당. 다른 사람의 휴대폰은 밀어내지 않는다.
 
 export async function POST(request) {
+  const role = roleOf(request);
+  if (!role) return json({ error: 'unauthorized' }, 401);
   const body = await readJson(request);
   if (!body || !/^[a-z0-9-]{8,40}$/i.test(body.id ?? '')) return json({ error: 'bad request' }, 400);
 
-  const device = { seenAt: Date.now(), installed: body.installed === true, role: ['guest', 'host'].includes(body.role) ? body.role : 'star' };
+  const device = { seenAt: Date.now(), installed: body.installed === true, role };
   if (body.subscription) {
     const { endpoint, keys } = body.subscription;
     if (!isPushEndpoint(endpoint) || typeof keys?.p256dh !== 'string' || typeof keys?.auth !== 'string') {
@@ -20,7 +22,7 @@ export async function POST(request) {
 
   await update('devices', { devices: {} }, (doc) => {
     doc.devices[body.id] = { ...doc.devices[body.id], ...device };
-    const ids = Object.keys(doc.devices).sort((a, b) => doc.devices[b].seenAt - doc.devices[a].seenAt);
+    const ids = Object.keys(doc.devices).filter((id) => doc.devices[id].role === role).sort((a, b) => doc.devices[b].seenAt - doc.devices[a].seenAt);
     for (const id of ids.slice(MAX_DEVICES)) delete doc.devices[id];
     return doc;
   });

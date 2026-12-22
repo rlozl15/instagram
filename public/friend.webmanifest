@@ -3,7 +3,7 @@
   "short_name": "토끼스타그램",
   "lang": "ko",
   "id": "/friend",
-  "start_url": "/friend",
+  "start_url": "hannah",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
