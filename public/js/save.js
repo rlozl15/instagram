@@ -1,8 +1,9 @@
-// 이 휴대폰에만 남는 기록(좋아요, 수첩, 아직 못 보낸 댓글). 저장소를 못 쓰는 환경에서도 화면은 동작한다.
+// 이 휴대폰에만 남는 기록(수첩, 아직 못 보낸 댓글과 좋아요). 저장소를 못 쓰는 환경에서도 화면은 동작한다.
 const empty = () => ({ drafts: [], bags: {}, likes: {}, digits: {}, storySeen: 0, dmSeen: false });
 
-export function openSave(gameId) {
-  const key = `urabbit:${gameId}`;
+// 한 휴대폰에서 세 사람의 화면을 번갈아 열어도 섞이지 않게 사람마다 따로 남긴다.
+export function openSave(gameId, role) {
+  const key = `urabbit:${gameId}:${role}`;
   let data = empty();
   try {
     data = { ...data, ...JSON.parse(localStorage.getItem(key) ?? '{}') };

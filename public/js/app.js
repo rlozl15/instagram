@@ -1,4 +1,4 @@
-// 피드 화면. 게임 상태와 댓글은 link(서버 또는 미리보기)에서 받고, 수첩과 좋아요는 휴대폰에 남긴다.
+// 피드 화면. 게임 상태와 댓글은 link(서버 또는 미리보기)에서 받고, 수첩은 휴대폰에 남긴다.
 // user.role: star는 생일 주인공, guest는 친구, host는 나
 import { CODE_HASH, DM, ENDING, POSTS, REPLIES, STORIES } from './content.js';
 import { h, icon } from './dom.js';
@@ -139,43 +139,65 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     return h('div', { class: 'photos' }, track, count, dots);
   }
 
-  const likeButton = (id, onchange) => {
-    const button = h('button', { class: 'act like', 'aria-label': '좋아요', 'aria-pressed': String(Boolean(save.data.likes[id])) }, icon('heart'));
-    button.addEventListener('click', () => {
-      save.data.likes[id] = !save.data.likes[id];
-      save.commit();
-      button.setAttribute('aria-pressed', String(save.data.likes[id]));
-      onchange?.();
-    });
-    return button;
-  };
+  // 세 사람이 누른 하트를 합친다. 방금 누른 것은 서버에 닿기 전에도 바로 보여 준다.
+  const liked = (id) => save.data.likes[id] ?? Boolean(game.likes?.[id]?.includes(user.role));
+  const others = (id) => (game.likes?.[id] ?? []).filter((who) => who !== user.role).length;
 
-  // 하트를 누르면 하나 늘고 다시 누르면 돌아온다.
-  function likeCount(id, post) {
-    const el = h('p', { class: 'likes' });
-    const count = () => { el.textContent = `좋아요 ${post.likes + (save.data.likes[id] && !post.fixedLikes ? 1 : 0)}개`; };
-    count();
-    return { el, count };
+  // 여러 번 눌러도 저장 횟수가 늘지 않게, 손을 멈춘 뒤 마지막 상태만 보낸다.
+  const sending = new Set();
+  async function sendLike(id) {
+    const mine = save;
+    if (sending.has(id)) return;
+    sending.add(id);
+    while (id in mine.data.likes) {
+      await wait(1000);
+      const on = mine.data.likes[id];
+      const next = await link.like(id, on);
+      if (mine.data.likes[id] === on) {
+        delete mine.data.likes[id];
+        mine.commit();
+      }
+      apply(next);
+    }
+    sending.delete(id);
+    render();
+  }
+
+  function likes(id, post) {
+    const button = h('button', { class: 'act like', 'aria-label': '좋아요' }, icon('heart'));
+    const line = h('p', { class: 'likes' });
+    const refresh = () => {
+      button.setAttribute('aria-pressed', String(liked(id)));
+      line.textContent = `좋아요 ${post.likes + (post.fixedLikes ? 0 : others(id) + (liked(id) ? 1 : 0))}개`;
+    };
+    button.addEventListener('click', () => {
+      save.data.likes[id] = !liked(id);
+      save.commit();
+      refresh();
+      sendLike(id);
+    });
+    return { button, line, refresh };
   }
 
   const personLink = (who) => h('button', { class: 'user', 'aria-label': `${nameOf(who)} 프로필`, onclick: () => go(who === 'rabbit' ? 'profile' : who) }, avatar(who), h('strong', {}, nameOf(who)));
 
   function rabbitCard(id) {
     const post = POSTS[id];
-    const likes = likeCount(id, post);
+    const heart = likes(id, post);
     const talk = h('div', { class: 'talk' });
     const time = h('time', { class: 'when' });
     const el = h('article', { class: 'post rabbit', id: `post-${id}` },
       h('header', {}, personLink('rabbit')),
       carousel(post.photos, '토끼'),
       h('div', { class: 'body' },
-        h('div', { class: 'acts' }, likeButton(id, likes.count), commentButton(id),
+        h('div', { class: 'acts' }, heart.button, commentButton(id),
           post.key && h('button', { class: 'act clue', 'aria-label': '열쇠 수첩 열기', onclick: openNotebook }, '🔑')),
-        likes.el,
+        heart.line,
         h('p', { class: 'caption' }, h('strong', {}, RABBIT), ' ', post.caption.join('\n')),
         talk, time));
     const refresh = () => {
       time.textContent = when(game.state.openedAt[id]);
+      heart.refresh();
       fillTalk(talk, id);
     };
     return { el, refresh };
@@ -193,17 +215,17 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
 
   function plainCard(post) {
     const talk = h('div', { class: 'talk' });
-    const likes = likeCount(post.user, post);
+    const heart = likes(post.user, post);
     const el = h('article', { class: 'post' },
       h('header', {}, avatar(post.user), h('strong', {}, post.user)),
       carousel(post.photos, post.user),
       h('div', { class: 'body' },
-        h('div', { class: 'acts' }, likeButton(post.user, likes.count), commentButton(post.user)),
-        likes.el,
+        h('div', { class: 'acts' }, heart.button, commentButton(post.user)),
+        heart.line,
         h('p', { class: 'caption' }, h('strong', {}, post.user), ' ', post.caption),
         talk,
         h('time', { class: 'when' }, post.date)));
-    return { el, refresh: () => fillTalk(talk, post.user) };
+    return { el, refresh: () => { heart.refresh(); fillTalk(talk, post.user); } };
   }
 
   // ---------- 아래에서 올라오는 창 ----------
@@ -506,15 +528,16 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     const dmBefore = !fresh && game.state.arrivedAt.lk;
     game = next;
     if (fresh) {
-      save = openSave(next.gameId);
+      save = openSave(next.gameId, user.role);
       cards.clear();
       feedEl.replaceChildren();
     }
     const opened = game.state.feed.filter((id) => !before.includes(id));
     render();
     if (fresh) {
-      // 지난번에 신호가 끊겨 못 보낸 댓글을 마저 보낸다.
+      // 지난번에 신호가 끊겨 못 보낸 댓글과 좋아요를 마저 보낸다.
       for (const draft of [...save.data.drafts]) deliver(draft);
+      for (const id of Object.keys(save.data.likes)) sendLike(id);
       return;
     }
     if (!isStar() && game.state.doneAt && !doneBefore) announce('토끼의 편지', showEnding);

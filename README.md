@@ -45,7 +45,7 @@ npm run preview  # 서버 없이 흐름만 보는 버전을 dist-preview/에 만
 | `public/js/content.js` | 게시물 문구, 정답, 힌트, 답글 |
 | `public/js/feed.js` | 미리 깔아 둔 다른 계정의 12월 게시물 |
 | `public/js/engine.js` | 게시물 순서 규칙 |
-| `public/js/talk.js` | 댓글, 힌트, 토끼의 답글 규칙 |
+| `public/js/talk.js` | 댓글, 힌트, 좋아요, 토끼의 답글 규칙 |
 | `public/js/app.js` | 피드 화면 |
 | `public/js/fireworks.js` | 엔딩 불꽃놀이 |
 | `public/js/main.js` | 서버 연결, 설치 안내, 알림 받기 |

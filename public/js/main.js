@@ -71,6 +71,7 @@ async function insist(body) {
 const link = {
   comment: ({ at, ...comment }) => insist({ comment }),
   hint: (post, used) => insist({ hint: { post, used } }),
+  like: (post, on) => insist({ like: { post, on } }),
   done: () => insist({ done: true }),
   openControl: role === 'guest' ? undefined : () => { location.href = '/control'; },
 };
