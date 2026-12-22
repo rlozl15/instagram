@@ -1,12 +1,13 @@
 // 조종 페이지 전용. CONTROL_KEY를 아는 사람만 쓸 수 있다.
 import { cleanConfig, COMMANDS, Conflict, newGame, notice, runCommand } from '../lib/game.js';
+import { holdUntilDue, loadSettled } from '../lib/due.js';
 import { isHost, json, readJson } from '../lib/http.js';
 import { pushToAll } from '../lib/push.js';
 import { load, update } from '../lib/store.js';
 
 export async function GET(request) {
   if (!isHost(request)) return json({ error: 'unauthorized' }, 401);
-  const game = await load('game', newGame());
+  const game = await loadSettled();
   if (!new URL(request.url).searchParams.has('devices')) return json(game);
   const { devices } = await load('devices', { devices: {} });
   const list = Object.values(devices)
@@ -23,6 +24,7 @@ export async function POST(request) {
   if (body.config && typeof body.config === 'object') {
     return json(await update('game', newGame(), (g) => ({ ...g, config: { ...g.config, ...cleanConfig(body.config) } })));
   }
+  if (body.command === 'wait') return json(await holdUntilDue());
   if (!COMMANDS.includes(body.command)) return json({ error: 'bad command' }, 400);
 
   let event = null;

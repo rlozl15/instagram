@@ -65,3 +65,17 @@ test('알림 주소는 알려진 알림 서버만 받는다', async () => {
   const { devices } = await (await host()).json();
   assert.deepEqual([devices[0].push, devices[0].installed, 'endpoint' in devices[0]], [true, true, false]);
 });
+
+test('점심 뒤 예약된 글은 여러 곳에서 동시에 읽어도 한 번만 올라간다', async () => {
+  const { load, update } = await import('../lib/store.js');
+  await host({ command: 'reset' });
+  await host({ config: { villageAt: '23:59' } });
+  const game = await read();
+  const state = { ...game.state, started: true, step: 3, feed: ['b2', 'b1'], openedAt: { b2: 1, b1: 2 }, solvedAt: { b2: 1, b1: 2 }, arrivedAt: { b2: 1, b1: 2 }, lunch: 'done', pending: { at: Date.now() + 300 } };
+  await update('game', null, (g) => ({ ...g, state }));
+  assert.equal((await read()).state.feed.length, 2);
+  await host({ command: 'wait' });
+  await read();
+  const after = (await load('game')).state;
+  assert.deepEqual([after.feed.length, after.step, after.pending], [3, 4, null]);
+});

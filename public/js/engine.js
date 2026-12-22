@@ -5,6 +5,9 @@ export const MOVABLE = ['f4', 'f5', 'f6'];
 export const AFTER = ['f1', 'lk'];
 const LATE_ORDER = ['f5', 'f6', 'f4'];
 
+// 점심 뒤 스토리가 올라오고 새 게시글이 올라올 때까지
+const HEAD_START = 2 * 60000;
+
 export const DEFAULT_CONFIG = { villageAt: '14:20', minutes: 10 };
 
 export const newState = () => ({
@@ -18,6 +21,7 @@ export const newState = () => ({
   deferred: [], // 빌리지 뒤로 미룬 곳
   resting: false,
   story: null, // {id, at}
+  pending: null, // {at} 스토리 뒤에 새 글이 올라올 시각
   doneAt: null,
 });
 
@@ -47,6 +51,7 @@ export function phase(s) {
   if (current(s)) return 'guessing';
   if (s.arrivedAt.lk) return 'code';
   if (s.lunch === 'on') return 'lunch';
+  if (s.pending) return 'soon';
   if (s.resting) return 'rest';
   return 'chasing';
 }
@@ -57,6 +62,7 @@ function open(s, id, now) {
   s.feed.push(id);
   s.openedAt[id] = now;
   s.resting = false;
+  s.pending = null;
   if (id === 'v') s.lunch = 'done';
 }
 
@@ -110,7 +116,15 @@ function decide(s, now, config) {
   if (last === 'lk') return { type: 'dm', id: 'lk' };
 
   const wasLunch = s.lunch === 'on';
-  if (wasLunch) s.lunch = 'done';
+  if (wasLunch) {
+    s.lunch = 'done';
+    s.story = { id: 'resume', at: now };
+    // 기다리다 빌리지 갈 시각을 넘기게 되면 스토리와 글을 함께 올린다.
+    if (slack(now, config) * 60000 >= HEAD_START) {
+      s.pending = { at: now + HEAD_START };
+      return { type: 'resume' };
+    }
+  }
   let id = next(s, now, config);
   if (id === 'rest') {
     if (!s.resting) {
@@ -121,8 +135,17 @@ function decide(s, now, config) {
     id = 'v'; // 쉬는 중에 다시 누르면 기다리지 않고 연다.
   }
   open(s, id, now);
-  if (wasLunch) s.story = { id: 'resume', at: now };
   return { type: wasLunch ? 'resume' : 'open', id };
+}
+
+// 예약된 글의 시각이 되었으면 올린다. 여러 번 불러도 한 번만 올라간다.
+export function settle(s, now, config) {
+  if (!s.pending || now < s.pending.at) return null;
+  const { at } = s.pending;
+  const id = next(s, at, config);
+  open(s, id, at);
+  s.step += 1;
+  return { type: 'open', id };
 }
 
 function rush(s, cur, now) {

@@ -2,7 +2,7 @@
 import { createApp } from './app.js';
 import { h } from './dom.js';
 
-const POLL = { waiting: 15000, chasing: 6000, done: 60000 };
+const POLL = { waiting: 15000, chasing: 6000, soon: 4000, done: 60000 };
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const agent = navigator.userAgent;
 const kakao = /KAKAOTALK/i.test(agent);

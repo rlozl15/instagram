@@ -1,7 +1,7 @@
 // 조종 없는 미리보기. 서버 대신 이 화면 안에서 같은 순서 규칙을 돌리고, 시계는 가짜로 흐른다.
 import { createApp } from './js/app.js';
 import { h } from './js/dom.js';
-import { current, DEFAULT_CONFIG, finish, newState, override, phase, press, solve } from './js/engine.js';
+import { current, DEFAULT_CONFIG, finish, newState, override, phase, press, settle, solve } from './js/engine.js';
 import { postTime } from './js/time.js';
 
 const SPEEDS = {
@@ -15,6 +15,7 @@ const LABELS = {
   guessing: '정답 맞힌 것으로 하기',
   chasing: '도착함 → 다음 게시글',
   lunch: '점심 끝 → 추격 시작',
+  soon: '2분 뒤 → 새 게시글',
   rest: '2시 20분 → 빌리지 열기',
   code: '비밀번호를 눌러 보세요',
   done: '끝까지 다 봤어요',
@@ -51,6 +52,9 @@ function forward() {
   if (now === 'guessing') {
     clock += (SPEEDS[speed].minutes * 60000) / 3;
     override(state, 'pass', clock);
+  } else if (now === 'soon') {
+    clock = state.pending.at;
+    settle(state, clock, config);
   } else {
     if (now === 'lunch') clock = Math.max(clock, at(SPEEDS[speed].lunchEnd));
     else if (now === 'rest') clock = Math.max(clock, at('14:20'));

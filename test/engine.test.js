@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { current, DEFAULT_CONFIG, finish, newState, override, phase, press, solve } from '../public/js/engine.js';
+import { current, DEFAULT_CONFIG, finish, newState, override, phase, press, settle, solve } from '../public/js/engine.js';
 
 const at = (hhmm) => Date.parse(`2026-12-31T${hhmm}:00+09:00`);
 
@@ -14,6 +14,10 @@ function play({ lunchEnd, minutes }) {
     if (cur) solve(s, cur, now + minutes * 30000);
     now = phase(s) === 'lunch' ? at(lunchEnd) : now + minutes * 60000;
     assert.ok(press(s, now, DEFAULT_CONFIG));
+    if (s.pending) {
+      now = s.pending.at;
+      settle(s, now, DEFAULT_CONFIG);
+    }
   }
   return s.feed.join(' ');
 }
@@ -51,6 +55,7 @@ test('찾는 중에 2시 20분이 되면 빌리지를 열고 찾던 곳은 미�
   press(s, at('12:40'), DEFAULT_CONFIG);
   solve(s, 'b1', at('12:45'));
   press(s, at('13:40'), DEFAULT_CONFIG);
+  settle(s, at('13:42'), DEFAULT_CONFIG);
   assert.equal(current(s), 'f4');
   assert.deepEqual(press(s, at('14:20'), DEFAULT_CONFIG), { type: 'rush', id: 'v' });
   assert.equal(s.feed.includes('f4'), false);
@@ -64,6 +69,7 @@ test('비상 명령: 미루기, 정답으로 치기, 빌리지 바로 열기', (
   press(s, at('12:32'), DEFAULT_CONFIG);
   override(s, 'pass', at('12:33'));
   press(s, at('13:00'), DEFAULT_CONFIG);
+  press(s, at('13:00'), DEFAULT_CONFIG);
   override(s, 'defer', at('13:01'));
   assert.equal(current(s), null);
   press(s, at('13:01'), DEFAULT_CONFIG);
@@ -75,4 +81,46 @@ test('비상 명령: 미루기, 정답으로 치기, 빌리지 바로 열기', (
 
 test('사물함에 도착하기 전에는 끝낼 수 없다', () => {
   assert.equal(finish(newState(), at('15:00')), false);
+});
+
+const atLunch = () => {
+  const s = newState();
+  press(s, at('12:30'), DEFAULT_CONFIG);
+  solve(s, 'b2', at('12:35'));
+  press(s, at('12:40'), DEFAULT_CONFIG);
+  solve(s, 'b1', at('12:45'));
+  return s;
+};
+
+test('점심 뒤에는 스토리가 먼저, 2분 뒤에 새 글이 한 번만 올라간다', () => {
+  const s = atLunch();
+  assert.deepEqual(press(s, at('13:40'), DEFAULT_CONFIG), { type: 'resume' });
+  assert.deepEqual([s.story, phase(s), s.feed.length], [{ id: 'resume', at: at('13:40') }, 'soon', 2]);
+  assert.equal(settle(s, at('13:41'), DEFAULT_CONFIG), null);
+  assert.deepEqual(settle(s, at('13:45'), DEFAULT_CONFIG), { type: 'open', id: 'f4' });
+  assert.equal(s.openedAt.f4, at('13:42'));
+  assert.equal(settle(s, at('13:46'), DEFAULT_CONFIG), null);
+});
+
+test('2분을 기다리면 빌리지 시각을 넘길 때는 스토리와 빌리지 글이 함께 올라간다', () => {
+  for (const time of ['14:19', '14:25']) {
+    const s = atLunch();
+    assert.deepEqual(press(s, at(time), DEFAULT_CONFIG), { type: 'resume', id: 'v' });
+    assert.equal(s.story.id, 'resume');
+  }
+  const s = atLunch();
+  press(s, at('14:18'), DEFAULT_CONFIG);
+  assert.equal(settle(s, at('14:20'), DEFAULT_CONFIG).id, 'v');
+});
+
+test('기다리는 중에 다시 누르거나 빌리지를 열면 예약은 사라진다', () => {
+  const a = atLunch();
+  press(a, at('13:40'), DEFAULT_CONFIG);
+  assert.deepEqual(press(a, at('13:41'), DEFAULT_CONFIG), { type: 'open', id: 'f4' });
+  assert.equal(settle(a, at('13:50'), DEFAULT_CONFIG), null);
+  const b = atLunch();
+  press(b, at('13:40'), DEFAULT_CONFIG);
+  override(b, 'village', at('13:41'));
+  assert.equal(current(b), 'v');
+  assert.equal(settle(b, at('13:50'), DEFAULT_CONFIG), null);
 });

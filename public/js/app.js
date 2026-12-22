@@ -32,10 +32,13 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
   const nav = h('nav', { class: 'nav', 'aria-label': '메뉴' });
   root.append(screen, nav);
 
+  // 게임 안에서 친구를 나타내는 계정. 사진 대신 사람 모양 아이콘을 쓴다.
+  const ME = null;
   const me = () => game.config.name || '나';
   const avatar = (user, size = 'md') => user === RABBIT
     ? h('img', { class: `avatar ${size}`, src: AVATAR, alt: '' })
-    : h('span', { class: `avatar ${size} letter`, style: `--hue:${[...user].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 360}` }, user[0].toUpperCase());
+    : user === null ? h('span', { class: `avatar ${size} me` }, icon('person'))
+      : h('span', { class: `avatar ${size} letter`, style: `--hue:${[...user].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 360}` }, user[0].toUpperCase());
 
   function go(next) {
     view = next;
@@ -49,6 +52,7 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
     renderNav();
     if (view === 'home') renderHome();
     if (view === 'profile') renderProfile();
+    if (view === 'me') renderMe();
     if (view === 'dm') renderDm();
     sheet?.refresh?.();
   }
@@ -61,7 +65,7 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
       tab('home', 'home', '홈', () => (view === 'home' ? window.scrollTo({ top: 0, behavior: 'smooth' }) : go('home'))),
       tab('key', 'key', '열쇠 수첩', openNotebook),
       tab('dm', 'send', '메시지', () => go('dm'), dmNew),
-      h('button', { class: view === 'profile' ? 'on' : '', 'aria-label': `${RABBIT} 프로필`, onclick: () => go('profile') }, avatar(RABBIT, 'xs')),
+      tab('me', 'person', '내 프로필', () => go('me')),
     );
   }
 
@@ -137,13 +141,15 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
     return button;
   };
 
+  const rabbitLink = () => h('button', { class: 'user', 'aria-label': `${RABBIT} 프로필`, onclick: () => go('profile') }, avatar(RABBIT), h('strong', {}, RABBIT));
+
   function rabbitCard(id) {
     const post = POSTS[id];
     const status = h('div', { class: 'status' });
     const talk = h('div', { class: 'talk' });
     const time = h('time', { class: 'when' });
     const el = h('article', { class: 'post rabbit', id: `post-${id}` },
-      h('header', {}, avatar(RABBIT), h('strong', {}, RABBIT)),
+      h('header', {}, rabbitLink()),
       carousel(post.photos, '토끼'),
       h('div', { class: 'body' },
         h('div', { class: 'acts' }, likeButton(id), h('button', { class: 'act', 'aria-label': '댓글', onclick: () => openComments(id) }, icon('comment'))),
@@ -257,7 +263,7 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
       },
     }, input, send);
     let shown = -1;
-    const line = (who, text, at) => h('div', { class: 'line' }, avatar(who === 'me' ? me() : RABBIT, 'sm'),
+    const line = (who, text, at) => h('div', { class: 'line' }, avatar(who === 'me' ? ME : RABBIT, 'sm'),
       h('div', {}, h('p', {}, h('strong', {}, who === 'me' ? me() : RABBIT), ' ', text), at && h('time', {}, postTime(at))));
     openSheet('댓글', h('div', { class: 'talkbox' }, list, hintButton, form), () => {
       const items = save.data.comments[id] ?? [];
@@ -342,6 +348,8 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
   }
 
   // ---------- 프로필 ----------
+  const counts = (rows) => h('dl', {}, rows.map(([k, v]) => h('div', {}, h('dd', {}, String(v)), h('dt', {}, k))));
+
   function renderProfile() {
     const { feed } = game.state;
     let hold;
@@ -353,12 +361,21 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
     screen.replaceChildren(
       h('header', { class: 'top', 'data-view': 'profile' }, h('h1', {}, RABBIT)),
       h('section', { class: 'profile' }, face,
-        h('dl', {}, [['게시물', feed.length], ['팔로워', 1], ['팔로잉', 0]].map(([k, v]) => h('div', {}, h('dd', {}, String(v)), h('dt', {}, k)))),
+        counts([['게시물', feed.length], ['팔로워', 1], ['팔로잉', 0]]),
         h('p', {}, h('strong', {}, '유래빗'), '\n', game.state.started ? '도망 중임 찾지 마셈\n(찾아도 됨)' : '아직 아무 짓도 안 함')),
       feed.length
         ? h('div', { class: 'grid' }, [...feed].reverse().map((id) => h('button', { 'aria-label': `${postTime(game.state.openedAt[id])} 게시물 보기`, onclick: () => { go('home'); document.getElementById(`post-${id}`)?.scrollIntoView(); } },
           h('img', { src: `photos/${POSTS[id].photos[0]}.webp`, alt: '' }), icon('layers'))))
         : h('p', { class: 'empty' }, '게시물 없음'),
+    );
+  }
+
+  function renderMe() {
+    screen.replaceChildren(
+      h('header', { class: 'top', 'data-view': 'me' }, h('h1', {}, me())),
+      h('section', { class: 'profile' }, avatar(ME, 'xl'), counts([['게시물', 0], ['팔로워', 1], ['팔로잉', 1]])),
+      h('section', { class: 'follows' }, h('h2', {}, '팔로잉'), rabbitLink()),
+      h('p', { class: 'empty' }, '아직 올린 게시물이 없어요'),
     );
   }
 
@@ -450,6 +467,7 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
     const fresh = !game || next.gameId !== game.gameId;
     if (!fresh && progress(next.state) < progress(game.state)) return; // 늦게 도착한 옛 답
     const before = fresh ? [] : game.state.feed;
+    const storyBefore = game?.state.story?.at;
     const dmBefore = !fresh && game.state.arrivedAt.lk;
     game = next;
     if (fresh) {
@@ -463,16 +481,17 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
     if (fresh) return;
     if (game.state.arrivedAt.lk && !dmBefore) announce('새 메시지', () => go('dm'));
     else if (opened.length > 0) announce('새 게시물', () => go('home'));
+    else if (game.state.story && game.state.story.at !== storyBefore) announce('새 스토리', openStory);
   }
 
   function announce(label, action) {
+    root.querySelectorAll('.pill').forEach((p) => p.remove());
     if (label === '새 게시물' && view === 'home' && window.scrollY < 40 && !sheet) {
       cards.get(game.state.feed.at(-1))?.el.classList.add('arrive');
       return;
     }
     const button = h('button', { class: 'pill' }, label);
     button.addEventListener('click', () => { button.remove(); action(); });
-    root.querySelectorAll('.pill').forEach((p) => p.remove());
     root.append(button);
   }
 

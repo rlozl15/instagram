@@ -3,6 +3,7 @@ import { h } from './dom.js';
 import { current, phase, press, villageDue } from './engine.js';
 
 const NAMES = { b2: '지하 2층 입구', b1: '지하 1층 태국 음식', f4: '4층 핫도그', f5: '치이카와', v: '크리스마스 빌리지', f6: '6층 책', f1: '1층 폭포', lk: '지하 1층 사물함' };
+const clock = (at) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit' }).format(at);
 const root = document.getElementById('app');
 const buzz = (pattern) => navigator.vibrate?.(pattern);
 
@@ -14,6 +15,7 @@ let message = '';
 let busy = false;
 let timer;
 let sure = false;
+let held = 0; // 서버에 맡긴 예약 글의 시각
 
 async function call(body, query = '') {
   const response = await fetch(`/api/control${query}`, {
@@ -34,6 +36,7 @@ async function refresh(withDevices = false) {
     const next = await call(null, withDevices ? '?devices=1' : '');
     if (next.devices) devices = next.devices;
     game = next;
+    hold();
     draw();
   } catch (error) {
     if (error.locked) return askKey(error.message);
@@ -41,6 +44,14 @@ async function refresh(withDevices = false) {
     draw();
   }
   timer = setTimeout(refresh, 8000);
+}
+
+// 2분 뒤 글을 서버에 맡긴다. 맡긴 뒤에는 이 화면이 꺼져도 올라간다.
+function hold() {
+  const due = game.state.pending?.at;
+  if (!due || due === held) return;
+  held = due;
+  call({ command: 'wait' }).then(() => refresh(), () => { held = 0; });
 }
 
 async function run(command) {
@@ -51,6 +62,7 @@ async function run(command) {
   try {
     const result = await call({ command, step: game.state.step });
     game = result;
+    hold();
     message = result.push?.off ? '올렸어요. 알림은 아직 설정되지 않았어요.'
       : result.push ? `${command === 'ping' ? '테스트 알림을 보냈어요' : '올렸어요'}. 알림 ${result.push.sent}대${result.push.failed ? `, 실패 ${result.push.failed}대` : ''}`
         : '됐어요.';
@@ -70,6 +82,8 @@ function preview() {
   const event = press(structuredClone(game.state), Date.now(), game.config);
   if (!event) return null;
   const place = NAMES[event.id];
+  if (event.type === 'resume' && !event.id) return '추격 시작 (스토리 먼저, 2분 뒤 새 글)';
+  if (game.state.pending) return `기다리지 않고 바로 올리기 (${place})`;
   return {
     start: `게임 시작 (${place})`,
     open: `다음 게시글 올리기 (${place})`,
@@ -88,6 +102,7 @@ function situation() {
     guessing: [`친구가 "${place}"를 맞히는 중`, '맞히면 아래 버튼이 켜져요.'],
     chasing: [`맞혔어요! "${place}"로 쫓아가는 중`, '도착하면 버튼을 누르세요.'],
     lunch: ['점심시간이에요', '밥을 다 먹어 갈 때 누르세요.'],
+    soon: ['스토리를 올렸어요', `${state.pending ? clock(state.pending.at) : ''}에 새 게시글이 자동으로 올라가요.`],
     rest: ['토끼가 쉬는 중이에요', '2시 20분쯤 누르면 빌리지가 열려요.'],
     code: ['친구가 비밀번호를 누르는 중', '이제 할 일이 없어요.'],
     done: ['사물함을 열었어요! 생일 축하해요', '게임이 끝났어요.'],
