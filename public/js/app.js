@@ -10,7 +10,9 @@ import { MAX_TEXT } from './talk.js';
 import { isPast, postTime } from './time.js';
 
 const RABBIT = 'urabbit';
-const AVATAR = 'icons/icon-192.png';
+// 초대 링크처럼 주소가 깊어도, 미리보기 폴더에서도 같은 파일을 찾는다.
+const file = (path) => new URL(`../${path}`, import.meta.url).href;
+const AVATAR = file('icons/icon-192.png');
 const CLUES = Object.entries(POSTS).filter(([, post]) => post.key);
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -42,7 +44,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   // who: 토끼, 세 사람(star, guest, host), 또는 일반 계정 이름
   const PEOPLE = ['star', 'guest', 'host'];
   const nameOf = (who) => game.config.names[who] ?? (who === 'rabbit' ? RABBIT : who);
-  const photoOf = (who) => (who === 'rabbit' ? AVATAR : PEOPLE.includes(who) ? `people/${who}.webp` : null);
+  const photoOf = (who) => (who === 'rabbit' ? AVATAR : PEOPLE.includes(who) ? file(`people/${who}.webp`) : null);
   const avatar = (who, size = 'md') => photoOf(who)
     ? h('img', { class: `avatar ${size}`, src: photoOf(who), alt: '' })
     : h('span', { class: `avatar ${size} letter`, style: `--hue:${[...who].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 360}` }, who[0].toUpperCase());
@@ -125,7 +127,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
 
   function carousel(photos, label) {
     const track = h('div', { class: 'track', tabindex: '0', 'aria-label': `${label} 사진 ${photos.length}장` },
-      photos.map((p, i) => h('img', { src: `photos/${p}.webp`, alt: `${label} 사진 ${i + 1}`, loading: i === 0 ? 'eager' : 'lazy', width: '1080', height: '1080' })));
+      photos.map((p, i) => h('img', { src: file(`photos/${p}.webp`), alt: `${label} 사진 ${i + 1}`, loading: i === 0 ? 'eager' : 'lazy', width: '1080', height: '1080' })));
     if (photos.length === 1) return h('div', { class: 'photos' }, track);
     const count = h('span', { class: 'count' }, `1/${photos.length}`);
     const dots = h('div', { class: 'dots' }, photos.map((_, i) => h('i', { class: i === 0 ? 'on' : '' })));
@@ -158,11 +160,11 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       h('header', {}, personLink('rabbit')),
       carousel(post.photos, '토끼'),
       h('div', { class: 'body' },
-        h('div', { class: 'acts' }, likeButton(id), commentButton(id)),
+        h('div', { class: 'acts' }, likeButton(id), commentButton(id),
+          post.key && h('button', { class: 'act clue', 'aria-label': '열쇠 수첩 열기', onclick: openNotebook }, '🔑')),
         // 숨은 숫자라서 내가 눌러도 숫자는 바뀌지 않는다.
         h('p', { class: 'likes' }, `좋아요 ${post.likes}개`),
         h('p', { class: 'caption' }, h('strong', {}, RABBIT), ' ', post.caption.join('\n')),
-        post.key && h('button', { class: 'clue', 'aria-label': '열쇠 수첩 열기', onclick: openNotebook }, '🔑'),
         talk, time));
     const refresh = () => {
       time.textContent = when(game.state.openedAt[id]);
@@ -326,7 +328,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       return undefined;
     };
     const el = h('div', { class: 'viewer', role: 'dialog', 'aria-label': '스토리' },
-      h('img', { src: `photos/${photo}.webp`, alt: '' }), bars,
+      h('img', { src: file(`photos/${photo}.webp`), alt: '' }), bars,
       h('div', { class: 'who' }, avatar('rabbit', 'sm'), h('strong', {}, RABBIT), h('time', {}, when(story.at))),
       text,
       h('button', { class: 'prev', 'aria-label': '이전', onclick: () => step(-1) }),
@@ -381,7 +383,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
         h('p', {}, h('strong', {}, '유래빗'), '\n', game.state.started ? '도망 중임 찾지 마셈\n(찾아도 됨)' : '아직 아무 짓도 안 함')),
       feed.length
         ? h('div', { class: 'grid' }, [...feed].reverse().map((id) => h('button', { 'aria-label': `${when(game.state.openedAt[id])} 게시물 보기`, onclick: () => { go('home'); document.getElementById(`post-${id}`)?.scrollIntoView(); } },
-          h('img', { src: `photos/${POSTS[id].photos[0]}.webp`, alt: '' }), icon('layers'))))
+          h('img', { src: file(`photos/${POSTS[id].photos[0]}.webp`), alt: '' }), icon('layers'))))
         : h('p', { class: 'empty' }, '게시물 없음'),
     );
   }

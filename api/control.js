@@ -1,21 +1,23 @@
 // 조종 페이지 전용. CONTROL_KEY를 아는 사람만 쓸 수 있다.
 import { cleanConfig, COMMANDS, Conflict, newGame, notice, runCommand } from '../lib/game.js';
 import { holdUntilDue, loadSettled, updateGame } from '../lib/due.js';
-import { isHost, json, readJson } from '../lib/http.js';
+import { homeOf, isHost, json, readJson } from '../lib/http.js';
 import { pushToAll } from '../lib/push.js';
 import { load } from '../lib/store.js';
+
+const links = () => ({ star: homeOf('star'), guest: homeOf('guest'), host: homeOf('host') });
 
 export async function GET(request) {
   if (!isHost(request)) return json({ error: 'unauthorized' }, 401);
   const game = await loadSettled();
   const query = new URL(request.url).searchParams;
   if (query.get('have') === `${game.gameId}.${game.rev}`) return json({ same: true });
-  if (!query.has('devices')) return json({ ...game, pushKey: process.env.VAPID_PUBLIC_KEY ?? null });
+  if (!query.has('devices')) return json({ ...game, links: links(), pushKey: process.env.VAPID_PUBLIC_KEY ?? null });
   const { devices } = await load('devices', { devices: {} });
   const list = Object.values(devices)
     .map(({ subscription, seenAt, installed, role }) => ({ push: Boolean(subscription), seenAt, installed, role }))
     .sort((a, b) => b.seenAt - a.seenAt);
-  return json({ ...game, devices: list });
+  return json({ ...game, devices: list, links: links() });
 }
 
 export async function POST(request) {

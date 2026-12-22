@@ -6,9 +6,11 @@ import { getKey } from './remote.js';
 
 const POLL = { waiting: 15000, chasing: 6000, soon: 5000, done: 60000 };
 const IDLE = 20 * 60000; // 이만큼 손대지 않고 켜 두면 서버에 뜸하게 묻는다.
-const role = location.pathname.startsWith('/friend') ? 'guest' : location.pathname.startsWith('/me') ? 'host' : 'star';
+// 초대 링크는 /열쇠/yellny, /열쇠/hannah 모양이다. 설치한 앱도 같은 주소로 열려 열쇠가 이어진다.
+const [, invite = '', place = ''] = location.pathname.match(/^\/(\w+)\/(yellny|hannah)$/) ?? [];
+const role = location.pathname.startsWith('/me') ? 'host' : place === 'hannah' ? 'guest' : 'star';
 const host = role === 'host';
-if (host && !getKey()) location.replace('/control'); // 내 화면은 조종 열쇠가 있어야 열린다.
+if (host && !getKey()) location.replace('/control#me'); // 내 화면은 조종 열쇠가 있어야 열린다.
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const agent = navigator.userAgent;
 const kakao = /KAKAOTALK/i.test(agent);
@@ -25,10 +27,10 @@ let notice = '';
 let waiting = false; // 알림을 켜는 중
 let touchedAt = Date.now();
 
-const hostHeaders = () => (host ? { 'x-control-key': getKey() } : {});
+const keyHeaders = () => (host ? { 'x-control-key': getKey() } : { 'x-invite-key': invite });
 
 async function send(path, body) {
-  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...hostHeaders() }, body: JSON.stringify(body) });
+  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...keyHeaders() }, body: JSON.stringify(body) });
   // 게임이 새로 시작됐거나 받아 주지 않는 내용이면 다시 보내지 않고 지금 상태를 받는다.
   if (response.status >= 400 && response.status < 500) return load();
   if (!response.ok) throw new Error(`${path} ${response.status}`);
@@ -44,8 +46,11 @@ function remember(next) {
 }
 
 async function load() {
-  const response = await fetch(`/api/${host ? 'control' : 'state'}${game ? `?have=${game.gameId}.${game.rev}` : ''}`, { headers: hostHeaders() });
-  if (host && response.status === 401) location.replace('/control');
+  const response = await fetch(`/api/${host ? 'control' : 'state'}${game ? `?have=${game.gameId}.${game.rev}` : ''}`, { headers: keyHeaders() });
+  if (response.status === 401) {
+    if (host) location.replace('/control#me');
+    else shut();
+  }
   if (!response.ok) throw new Error(`state ${response.status}`);
   const next = await response.json();
   return next.same ? game : remember(next);
@@ -89,8 +94,8 @@ async function hello(subscription) {
   if (!id) return;
   const response = await fetch('/api/device', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, installed, role, subscription: subscription ?? undefined }),
+    headers: { 'Content-Type': 'application/json', ...keyHeaders() },
+    body: JSON.stringify({ id, installed, subscription: subscription ?? undefined }),
   });
   if (!response.ok) throw new Error(`device ${response.status}`);
 }
@@ -221,14 +226,21 @@ function reveal() {
   setTimeout(() => splash.remove(), stay + 300);
 }
 
+// 열쇠가 없거나 틀린 주소로 들어온 화면
+let closed = false;
+function shut() {
+  closed = true;
+  document.getElementById('app').replaceChildren(h('p', { class: 'closed' }, '초대받은 친구만 볼 수 있어요. 받은 링크로 다시 들어와 주세요.'));
+}
+
 async function sync() {
   clearTimeout(timer);
-  if (document.hidden) return;
+  if (document.hidden || closed) return;
   try {
     app.apply(await load());
     bar?.draw?.();
   } catch {
-    if (!game) document.getElementById('app').dataset.offline = '';
+    if (!game && !closed) document.getElementById('app').dataset.offline = '';
   }
   if (game) delete document.getElementById('app').dataset.offline;
   reveal();

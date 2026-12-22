@@ -1,5 +1,11 @@
 {
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/:key/yellny", "destination": "/" },
+    { "source": "/:key/hannah", "destination": "/friend" },
+    { "source": "/:key/yellny.webmanifest", "destination": "/manifest.webmanifest" },
+    { "source": "/:key/hannah.webmanifest", "destination": "/friend.webmanifest" }
+  ],
   "regions": ["icn1"],
   "functions": { "api/control.js": { "maxDuration": 180 } },
   "headers": [

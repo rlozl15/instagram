@@ -62,14 +62,14 @@ button:disabled { cursor: default; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: #d5d5db; }
 .dots i.on { background: var(--accent); }
 .body { padding: 4px 16px 0; }
-.acts { display: flex; gap: 4px; margin-left: -9px; }
+.acts { display: flex; gap: 4px; margin-inline: -9px; }
 .act { width: 44px; height: 44px; display: grid; place-items: center; }
 .like[aria-pressed=true] { color: #e5342a; }
 .like[aria-pressed=true] .icon { fill: currentColor; animation: pop .25s; }
 @keyframes pop { 50% { scale: 1.25; } }
 .likes { font-weight: 700; font-size: 14px; }
 .caption { margin-top: 4px; white-space: pre-line; }
-.clue { width: 44px; height: 40px; margin: 4px 0 0 -9px; font-size: 22px; line-height: 1; }
+.act.clue { margin-left: auto; font-size: 24px; line-height: 1; }
 .ask { width: 100%; min-height: 46px; margin-top: 12px; border-radius: 12px; background: var(--accent-ink); color: #fff; font-weight: 700; }
 .talk { margin-top: 8px; font-size: 14px; }
 .more { min-height: 36px; color: var(--soft); font-size: 14px; text-align: left; }
@@ -179,6 +179,7 @@ button:disabled { cursor: default; }
 
 #app[data-offline]::before { content: '연결 중이에요. 신호가 잡히면 바로 열려요.'; display: block; padding: 40vh 24px 0; text-align: center; color: var(--soft); }
 #app[data-offline] .nav { display: none; }
+.closed { padding: 40vh 24px 0; text-align: center; color: var(--soft); }
 
 /* 내 화면(/me)에만 있는 진행 버튼 */
 :root:has(#host) { --extra: calc(92px + var(--bottom)); }
