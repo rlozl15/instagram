@@ -22,6 +22,7 @@ let timer;
 let dismissed = false;
 let installer = null; // 안드로이드 크롬이 주는 설치 창
 let notice = '';
+let waiting = false; // 알림을 켜는 중
 let touchedAt = Date.now();
 
 const hostHeaders = () => (host ? { 'x-control-key': getKey() } : {});
@@ -94,10 +95,29 @@ async function hello(subscription) {
   if (!response.ok) throw new Error(`device ${response.status}`);
 }
 
+const within = (promise, ms, reason) => Promise.race([promise, new Promise((_, fail) => { setTimeout(() => fail(new Error(reason)), ms); })]);
+
 async function register() {
-  const registration = await navigator.serviceWorker.ready;
+  const registration = await within(navigator.serviceWorker.ready, 20000, '앱 준비가 끝나지 않음');
   const key = Uint8Array.from(atob(pushKey.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-  return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  return within(registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }), 20000, '알림 서버가 답하지 않음');
+}
+
+// 어디서 막혔는지 화면에 보여 준다.
+async function turnOn() {
+  notice = '알림을 켜는 중이에요. 잠시만 기다려 주세요.';
+  waiting = true;
+  app.render();
+  try {
+    await hello((await register()).toJSON());
+    notice = '알림을 켰어요. 새 게시물이 올라오면 알려 드릴게요.';
+    dismissed = true;
+    setTimeout(() => { notice = ''; app.render(); }, 5000);
+  } catch (error) {
+    notice = `알림을 켜지 못했어요. 다시 눌러 주세요. (${error.name}: ${error.message})`;
+  }
+  waiting = false;
+  app.render();
 }
 
 async function subscribe() {
@@ -107,14 +127,7 @@ async function subscribe() {
     app.render();
     return;
   }
-  try {
-    await hello((await register()).toJSON());
-    notice = '';
-    dismissed = true;
-  } catch {
-    notice = '알림을 켜지 못했어요. 잠시 뒤 다시 눌러 주세요.';
-  }
-  app.render();
+  await turnOn();
 }
 
 // 안드로이드 크롬에서는 메뉴를 찾지 않고 버튼으로 바로 설치한다.
@@ -164,7 +177,7 @@ function openGuide() {
 }
 
 function banner() {
-  if (notice) return h('aside', { class: 'banner' }, h('p', {}, notice), pushKey && Notification.permission !== 'denied' && h('button', { class: 'ask', onclick: subscribe }, '알림 받기'));
+  if (notice) return h('aside', { class: 'banner' }, h('p', {}, notice), pushKey && !waiting && !dismissed && Notification.permission !== 'denied' && h('button', { class: 'ask', onclick: subscribe }, '알림 받기'));
   if (dismissed) return null;
   if (kakao) {
     return h('aside', { class: 'banner' },
@@ -225,12 +238,15 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (event) => event.data === 'sync' && sync());
   navigator.serviceWorker.register('/sw.js')
     .then(() => navigator.serviceWorker.ready)
-    .then((registration) => (pushable ? registration.pushManager.getSubscription() : null))
+    .then((registration) => {
+      registration.active?.postMessage('photos');
+      return pushable ? registration.pushManager.getSubscription() : null;
+    })
     .then(async (subscription) => {
       await hello(subscription?.toJSON());
       // 허용은 했는데 등록이 빠진 휴대폰은 앱을 열 때 다시 등록한다.
       await opened;
-      if (!subscription && installed && pushable && pushKey && Notification.permission === 'granted') await hello((await register()).toJSON());
+      if (!subscription && installed && pushable && pushKey && Notification.permission === 'granted') await turnOn();
     })
     .catch(() => {}); // 알림 준비가 안 돼도 게임은 할 수 있다.
 }

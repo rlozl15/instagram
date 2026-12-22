@@ -11,6 +11,7 @@ const play = await import('../api/play.js');
 const device = await import('../api/device.js');
 const control = await import('../api/control.js');
 const { isPushEndpoint } = await import('../lib/push.js');
+const { load, update } = await import('../lib/store.js');
 
 const request = (body, headers = {}) => new Request('http://localhost/api?devices=1', body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
 const host = (body) => (body ? control.POST(request(body, { 'x-control-key': 'test-key' })) : control.GET(request(null, { 'x-control-key': 'test-key' })));
@@ -175,4 +176,21 @@ test('정답 댓글에는 표시가 남고, 맞힌 뒤의 말에는 맞혔다는
   assert.deepEqual(comments.filter((c) => c.right).map((c) => [c.who, c.text]), [['star', '더현대']]);
   assert.ok(REPLIES.right.includes(comments[4].text));
   assert.ok(REPLIES.solved.includes(comments[6].text));
+});
+
+test('같은 휴대폰이 나중에 보낸 알림 등록과 다른 휴대폰도 저장된다', async () => {
+  const hello = (body) => device.POST(new Request('http://x/api/device', { method: 'POST', body: JSON.stringify(body) }));
+  const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/later', keys: { p256dh: 'a', auth: 'b' } };
+  await hello({ id: 'later-phone', installed: false, role: 'star' });
+  await hello({ id: 'later-phone', installed: true, role: 'star', subscription });
+  await hello({ id: 'second-phone', installed: true, role: 'guest' });
+  const { devices } = await load('devices', { devices: {} });
+  assert.equal(devices['later-phone'].installed, true);
+  assert.deepEqual(devices['later-phone'].subscription, subscription);
+  assert.equal(devices['second-phone'].role, 'guest');
+  await update('devices', { devices: {} }, (doc) => {
+    delete doc.devices['later-phone'];
+    delete doc.devices['second-phone'];
+    return doc;
+  });
 });
