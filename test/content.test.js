@@ -63,3 +63,15 @@ test('맞았는지 틀렸는지 토끼의 첫마디로 알 수 있다', () => {
   for (const line of REPLIES.wrong) assert.match(line, /^(땡|아님|아닌데|틀림)/);
   for (const line of REPLIES.solved) assert.match(line, /맞/);
 });
+
+test('층은 사층, 4F, B1처럼 써도 통한다', () => {
+  for (const [id, text] of [['f4', '사층'], ['f4', '4F'], ['f4', '4 f 맞지'], ['f1', '일층?'], ['f6', '육 층'], ['b1', '지하 일층'], ['b1', 'B1'], ['b1', '지금 b1f'], ['b2', '지하이층'], ['b2', 'B2층'], ['v', '크리스마스?']]) assert.ok(isAnswer(id, text), `${id}: ${text}`);
+  for (const [id, text] of [['f1', 'B1'], ['f1', 'b1f'], ['f1', '지하 일층'], ['f4', '십사층'], ['f4', '14F'], ['b1', '일층']]) assert.equal(isAnswer(id, text), false, `${id}: ${text}`);
+});
+
+test('토끼 글에 나온 피자, 뉴욕, 고양이만으로는 정답이 아니다', () => {
+  for (const [id, text] of [['f4', '피자집?'], ['v', '뉴욕'], ['f1', '고양이 있는 데']]) {
+    assert.equal(isAnswer(id, text), false, `${id}: ${text}`);
+    assert.equal(isChat(text), false, `${text}는 틀린 장소로 답한다`);
+  }
+});
