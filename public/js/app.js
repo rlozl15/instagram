@@ -28,7 +28,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   let save = null;
   let view = 'home';
   let sheet = null; // {el, refresh}
-  let typing = null; // 토끼가 답글을 쓰고 있는 곳 {post, to}
+  let typing = []; // 토끼의 답을 기다리는 댓글과 힌트 {post, to, slow}
   const cards = new Map();
 
   const when = (at) => postTime(at, now());
@@ -251,27 +251,33 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   // 12월 게시물에는 미리 써 둔 댓글이 맨 앞에 온다.
   const commentsOn = (id) => [
     ...(FEED.find((p) => p.user === id)?.comments.map(([who, text]) => ({ who, text })) ?? []),
-    ...game.comments.filter((c) => c.post === id && !(typing && c.to === typing.to)),
+    ...game.comments.filter((c) => c.post === id && !typing.some((t) => t.to === c.to)),
     ...save.data.drafts.filter((d) => d.post === id && !game.comments.some((c) => c.id === d.id)),
   ];
 
   // 토끼가 잠깐 뜸을 들인 뒤 답하는 것처럼 보여 준다.
   async function withTyping(post, to, request) {
-    typing = { post, to };
+    const entry = { post, to, slow: false };
+    typing.push(entry);
     render();
+    const late = setTimeout(() => { entry.slow = true; render(); }, 4000);
     const [next] = await Promise.all([request, wait(1100)]);
-    typing = null;
+    clearTimeout(late);
+    typing = typing.filter((t) => t !== entry);
     apply(next);
     render();
   }
 
+  let outbox = Promise.resolve();
   async function deliver(draft) {
     const answered = isStar() && draft.post in POSTS;
-    const sent = link.comment(draft).then((next) => {
-      save.data.drafts = save.data.drafts.filter((d) => d.id !== draft.id);
-      save.commit();
+    const mine = save;
+    // 신호가 끊긴 동안 여러 개를 써도 쓴 순서대로 올라가게 한 줄로 보낸다.
+    const sent = (outbox = outbox.then(() => (save === mine ? link.comment(draft) : null)).then((next) => {
+      mine.data.drafts = mine.data.drafts.filter((d) => d.id !== draft.id);
+      mine.commit();
       return next;
-    });
+    }));
     if (answered) return withTyping(draft.post, draft.id, sent);
     render();
     apply(await sent);
@@ -293,41 +299,40 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     const plain = FEED.find((p) => p.user === id);
     const list = h('div', { class: 'comments', 'aria-live': 'polite' });
     const input = h('input', { type: 'text', placeholder: isStar() ? '댓글 달기' : '댓글 달기 (주인공도 봐요)', 'aria-label': '댓글', maxlength: String(MAX_TEXT), autocomplete: 'off', enterkeyhint: 'send' });
-    const send = h('button', { type: 'submit' }, '게시');
     const hintButton = h('button', { type: 'button', class: 'hint', onclick: () => hint(id) });
     const form = h('form', {
       class: 'write',
       onsubmit: (event) => {
         event.preventDefault();
         const text = input.value.trim();
-        if (!text || typing) return;
+        if (!text) return;
         input.value = '';
         comment(id, text);
       },
-    }, input, send);
+    }, input, h('button', { type: 'submit' }, '게시'));
     let shown = -1;
     const line = (who, text, at, right) => h('div', { class: 'line' }, avatar(who, 'sm'),
       h('div', {}, h('p', {}, h('strong', {}, nameOf(who)), ' ', text, right && h('span', { class: 'right' }, '정답')), h('time', {}, at)));
     if (id === game.state.feed.at(-1)) clearPill();
     openSheet('댓글', h('div', { class: 'talkbox' }, list, hintButton, form), () => {
       const items = commentsOn(id);
-      const busy = typing?.post === id;
+      const busy = typing.filter((t) => t.post === id);
       const guessing = isStar() && current(game.state) === id;
       const left = (rabbitPost?.hints.length ?? 0) - hintsUsed(id);
       const atEnd = shown < 0 || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
       list.replaceChildren(
         rabbitPost ? line('rabbit', rabbitPost.caption.join('\n'), when(game.state.openedAt[id])) : line(id, plain.caption, plain.date),
         ...items.map((c) => line(c.who, c.text, c.at ? when(c.at) : plain.date, c.right)),
-        busy ? h('p', { class: 'typing' }, `${RABBIT}님이 입력 중`) : '',
+        busy.length > 0 ? h('p', { class: 'typing' }, busy.some((t) => t.slow) ? '신호가 약해요. 보내는 중' : `${RABBIT}님이 입력 중`) : '',
       );
       hintButton.hidden = !guessing;
-      hintButton.disabled = Boolean(typing) || left === 0;
+      hintButton.disabled = typing.length > 0 || left === 0;
       hintButton.textContent = left > 0 ? `힌트 보기 (${left}번 남음)` : '힌트를 다 썼음';
-      send.disabled = Boolean(typing);
       // 위쪽 댓글을 읽는 중에 다른 친구 댓글이 와도 화면을 끌어내리지 않는다.
-      if (busy || (items.length !== shown && (atEnd || isMine(items.at(-1))))) list.scrollTop = list.scrollHeight;
+      if (busy.length > 0 || (items.length !== shown && (atEnd || isMine(items.at(-1))))) list.scrollTop = list.scrollHeight;
       shown = items.length;
     }, 'tall');
+    sheet.post = id;
     if (matchMedia('(hover: hover)').matches) input.focus();
   }
 
@@ -532,6 +537,8 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       cards.clear();
       feedEl.replaceChildren();
     }
+    // 미룬 글은 피드에서 빠지므로 그 글의 댓글 창도 닫는다. 열어 두면 쓴 댓글이 사라진다.
+    if (sheet?.post in POSTS && !game.state.feed.includes(sheet.post)) closeSheet();
     const opened = game.state.feed.filter((id) => !before.includes(id));
     render();
     if (fresh) {

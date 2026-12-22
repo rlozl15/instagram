@@ -37,7 +37,7 @@ export function writeComment(game, { id, post, who, text }, now) {
     kind = 'right';
     written.right = true;
   } else if (game.state.solvedAt[post] && !game.state.arrivedAt[post]) {
-    kind = 'solved';
+    kind = game.state.lunch === 'on' ? 'lunch' : 'solved';
   }
   rabbit(game, post, id, say(game, kind), now);
   return true;

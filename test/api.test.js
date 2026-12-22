@@ -268,3 +268,17 @@ test('좋아요 칸이 없던 때 저장된 게임도 이어서 쓴다', async (
   await play.POST(request({ gameId, like: { post: 'lp.side_b', on: true } }, as('star')));
   assert.deepEqual((await read()).likes, { 'lp.side_b': ['star'] });
 });
+
+test('점심을 먹는 동안에는 재촉하지 않고 점심 답글을 단다', async () => {
+  const { REPLIES } = await import('../public/js/content.js');
+  await host({ command: 'reset' });
+  await next();
+  await say(write('b2', '더현대'));
+  await next();
+  await say(write('b1', '태국 음식점'));
+  await say(write('b1', '팟타이 맛있다'));
+  const { comments, state: { lunch } } = await read();
+  assert.equal(lunch, 'on');
+  assert.ok(REPLIES.right.includes(comments.at(-3).text));
+  assert.ok(REPLIES.lunch.includes(comments.at(-1).text));
+});

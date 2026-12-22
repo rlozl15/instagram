@@ -85,6 +85,22 @@ test('토끼 글에 나온 피자, 뉴욕, 고양이만으로는 정답이 아�
   }
 });
 
+test('흔히 쓰는 다른 이름과 말도 정답이다', () => {
+  for (const [id, text] of [['b2', '더현데 서울'], ['b2', 'The Hyundai'], ['b2', '백화점 아니야?'], ['b1', '지하 식당가'], ['f4', 'hotdog'], ['f5', '먼작귀'], ['f5', '하치와레 있는 데'], ['f5', '병원'], ['f1', '물 떨어지는 곳'], ['lk', '짐 보관소'], ['f6', '책 많은 데']]) assert.ok(isAnswer(id, text), `${id}: ${text}`);
+});
+
+test('다른 백화점이나 잡담으로 쓴 말은 정답이 아니다', () => {
+  for (const [id, text, chat] of [['b2', '신세계 백화점?', false], ['b2', '롯데백화점', false], ['b1', '태국 여행 갔어?', true], ['f4', '핫도그 먹고싶다', true], ['f5', '진짜 병원 갔어?', true], ['f6', '이 책 뭐야?', true], ['f6', '무슨 책 읽어?', true]]) {
+    assert.equal(isAnswer(id, text), false, `${id}: ${text}`);
+    assert.equal(isChat(text), chat, text);
+  }
+});
+
+test('말을 거는 댓글에는 틀렸다고 하지 않는다', () => {
+  for (const text of ['힌트 줘', '야 너 어디야', '어디 있지?', '모르겠어', '선글라스 어디서 샀어?', '우리 지금 가는중', '도착했어', '점심 맛있었다', '아닌가', '맞아?', '❤️', '🌭🌭', '생일인데 봐줘', '잠깐만 화장실 좀', '오 새 글이다']) assert.ok(isChat(text), text);
+  for (const text of ['코엑스', '타임스퀘어?', '화장실인가?', '맛있는 거 파는 데?', '여기 어디지 3층인가', '선글라스 매장', '영등포', '에버랜드', '중국집']) assert.equal(isChat(text), false, text);
+});
+
 test('12월 게시물마다 미리 써 둔 댓글이 세 개에서 다섯 개 있다', () => {
   for (const { user, comments } of FEED) {
     assert.ok(comments.length >= 3 && comments.length <= 5, user);
