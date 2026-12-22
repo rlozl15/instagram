@@ -8,7 +8,7 @@ import { draw } from './save.js';
 export const MAX_TEXT = 80;
 const MAX_COMMENTS = 600;
 
-export const newTalk = () => ({ comments: [], hints: {}, bags: {} });
+export const newTalk = () => ({ comments: [], hints: {}, bags: {}, likes: {} });
 
 const isOpen = (game, post) => (post in POSTS ? game.state.feed.includes(post) : FEED.some((p) => p.user === post));
 
@@ -37,7 +37,7 @@ export function writeComment(game, { id, post, who, text }, now) {
     kind = 'right';
     written.right = true;
   } else if (game.state.solvedAt[post] && !game.state.arrivedAt[post]) {
-    kind = 'solved';
+    kind = game.state.lunch === 'on' ? 'lunch' : 'solved';
   }
   rabbit(game, post, id, say(game, kind), now);
   return true;
@@ -51,6 +51,14 @@ export function askHint(game, post, used, now) {
   const to = `hint:${post}:${used}`;
   rabbit(game, post, to, say(game, 'hint'), now);
   rabbit(game, post, to, line, now);
+  return true;
+}
+
+// 하트를 누른 사람을 게시물마다 적는다. 그래서 한 사람은 한 번만 더해진다.
+export function like(game, post, who, on) {
+  const before = game.likes?.[post] ?? [];
+  if (!isOpen(game, post) || before.includes(who) === on) return false;
+  game.likes = { ...game.likes, [post]: on ? [...before, who] : before.filter((w) => w !== who) };
   return true;
 }
 

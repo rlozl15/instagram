@@ -1,4 +1,4 @@
-// 피드 화면. 게임 상태와 댓글은 link(서버 또는 미리보기)에서 받고, 수첩과 좋아요는 휴대폰에 남긴다.
+// 피드 화면. 게임 상태와 댓글은 link(서버 또는 미리보기)에서 받고, 수첩은 휴대폰에 남긴다.
 // user.role: star는 생일 주인공, guest는 친구, host는 나
 import { CODE_HASH, DM, ENDING, POSTS, REPLIES, STORIES } from './content.js';
 import { h, icon } from './dom.js';
@@ -28,7 +28,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   let save = null;
   let view = 'home';
   let sheet = null; // {el, refresh}
-  let typing = null; // 토끼가 답글을 쓰고 있는 곳 {post, to}
+  let typing = []; // 토끼의 답을 기다리는 댓글과 힌트 {post, to, slow}
   const cards = new Map();
 
   const when = (at) => postTime(at, now());
@@ -139,43 +139,65 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     return h('div', { class: 'photos' }, track, count, dots);
   }
 
-  const likeButton = (id, onchange) => {
-    const button = h('button', { class: 'act like', 'aria-label': '좋아요', 'aria-pressed': String(Boolean(save.data.likes[id])) }, icon('heart'));
-    button.addEventListener('click', () => {
-      save.data.likes[id] = !save.data.likes[id];
-      save.commit();
-      button.setAttribute('aria-pressed', String(save.data.likes[id]));
-      onchange?.();
-    });
-    return button;
-  };
+  // 세 사람이 누른 하트를 합친다. 방금 누른 것은 서버에 닿기 전에도 바로 보여 준다.
+  const liked = (id) => save.data.likes[id] ?? Boolean(game.likes?.[id]?.includes(user.role));
+  const others = (id) => (game.likes?.[id] ?? []).filter((who) => who !== user.role).length;
 
-  // 하트를 누르면 하나 늘고 다시 누르면 돌아온다.
-  function likeCount(id, post) {
-    const el = h('p', { class: 'likes' });
-    const count = () => { el.textContent = `좋아요 ${post.likes + (save.data.likes[id] && !post.fixedLikes ? 1 : 0)}개`; };
-    count();
-    return { el, count };
+  // 여러 번 눌러도 저장 횟수가 늘지 않게, 손을 멈춘 뒤 마지막 상태만 보낸다.
+  const sending = new Set();
+  async function sendLike(id) {
+    const mine = save;
+    if (sending.has(id)) return;
+    sending.add(id);
+    while (id in mine.data.likes) {
+      await wait(1000);
+      const on = mine.data.likes[id];
+      const next = await link.like(id, on);
+      if (mine.data.likes[id] === on) {
+        delete mine.data.likes[id];
+        mine.commit();
+      }
+      apply(next);
+    }
+    sending.delete(id);
+    render();
+  }
+
+  function likes(id, post) {
+    const button = h('button', { class: 'act like', 'aria-label': '좋아요' }, icon('heart'));
+    const line = h('p', { class: 'likes' });
+    const refresh = () => {
+      button.setAttribute('aria-pressed', String(liked(id)));
+      line.textContent = `좋아요 ${post.likes + (post.fixedLikes ? 0 : others(id) + (liked(id) ? 1 : 0))}개`;
+    };
+    button.addEventListener('click', () => {
+      save.data.likes[id] = !liked(id);
+      save.commit();
+      refresh();
+      sendLike(id);
+    });
+    return { button, line, refresh };
   }
 
   const personLink = (who) => h('button', { class: 'user', 'aria-label': `${nameOf(who)} 프로필`, onclick: () => go(who === 'rabbit' ? 'profile' : who) }, avatar(who), h('strong', {}, nameOf(who)));
 
   function rabbitCard(id) {
     const post = POSTS[id];
-    const likes = likeCount(id, post);
+    const heart = likes(id, post);
     const talk = h('div', { class: 'talk' });
     const time = h('time', { class: 'when' });
     const el = h('article', { class: 'post rabbit', id: `post-${id}` },
       h('header', {}, personLink('rabbit')),
       carousel(post.photos, '토끼'),
       h('div', { class: 'body' },
-        h('div', { class: 'acts' }, likeButton(id, likes.count), commentButton(id),
+        h('div', { class: 'acts' }, heart.button, commentButton(id),
           post.key && h('button', { class: 'act clue', 'aria-label': '열쇠 수첩 열기', onclick: openNotebook }, '🔑')),
-        likes.el,
+        heart.line,
         h('p', { class: 'caption' }, h('strong', {}, RABBIT), ' ', post.caption.join('\n')),
         talk, time));
     const refresh = () => {
       time.textContent = when(game.state.openedAt[id]);
+      heart.refresh();
       fillTalk(talk, id);
     };
     return { el, refresh };
@@ -193,17 +215,17 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
 
   function plainCard(post) {
     const talk = h('div', { class: 'talk' });
-    const likes = likeCount(post.user, post);
+    const heart = likes(post.user, post);
     const el = h('article', { class: 'post' },
       h('header', {}, avatar(post.user), h('strong', {}, post.user)),
       carousel(post.photos, post.user),
       h('div', { class: 'body' },
-        h('div', { class: 'acts' }, likeButton(post.user, likes.count), commentButton(post.user)),
-        likes.el,
+        h('div', { class: 'acts' }, heart.button, commentButton(post.user)),
+        heart.line,
         h('p', { class: 'caption' }, h('strong', {}, post.user), ' ', post.caption),
         talk,
         h('time', { class: 'when' }, post.date)));
-    return { el, refresh: () => fillTalk(talk, post.user) };
+    return { el, refresh: () => { heart.refresh(); fillTalk(talk, post.user); } };
   }
 
   // ---------- 아래에서 올라오는 창 ----------
@@ -229,27 +251,33 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   // 12월 게시물에는 미리 써 둔 댓글이 맨 앞에 온다.
   const commentsOn = (id) => [
     ...(FEED.find((p) => p.user === id)?.comments.map(([who, text]) => ({ who, text })) ?? []),
-    ...game.comments.filter((c) => c.post === id && !(typing && c.to === typing.to)),
+    ...game.comments.filter((c) => c.post === id && !typing.some((t) => t.to === c.to)),
     ...save.data.drafts.filter((d) => d.post === id && !game.comments.some((c) => c.id === d.id)),
   ];
 
   // 토끼가 잠깐 뜸을 들인 뒤 답하는 것처럼 보여 준다.
   async function withTyping(post, to, request) {
-    typing = { post, to };
+    const entry = { post, to, slow: false };
+    typing.push(entry);
     render();
+    const late = setTimeout(() => { entry.slow = true; render(); }, 4000);
     const [next] = await Promise.all([request, wait(1100)]);
-    typing = null;
+    clearTimeout(late);
+    typing = typing.filter((t) => t !== entry);
     apply(next);
     render();
   }
 
+  let outbox = Promise.resolve();
   async function deliver(draft) {
     const answered = isStar() && draft.post in POSTS;
-    const sent = link.comment(draft).then((next) => {
-      save.data.drafts = save.data.drafts.filter((d) => d.id !== draft.id);
-      save.commit();
+    const mine = save;
+    // 신호가 끊긴 동안 여러 개를 써도 쓴 순서대로 올라가게 한 줄로 보낸다.
+    const sent = (outbox = outbox.then(() => (save === mine ? link.comment(draft) : null)).then((next) => {
+      mine.data.drafts = mine.data.drafts.filter((d) => d.id !== draft.id);
+      mine.commit();
       return next;
-    });
+    }));
     if (answered) return withTyping(draft.post, draft.id, sent);
     render();
     apply(await sent);
@@ -271,41 +299,40 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     const plain = FEED.find((p) => p.user === id);
     const list = h('div', { class: 'comments', 'aria-live': 'polite' });
     const input = h('input', { type: 'text', placeholder: isStar() ? '댓글 달기' : '댓글 달기 (주인공도 봐요)', 'aria-label': '댓글', maxlength: String(MAX_TEXT), autocomplete: 'off', enterkeyhint: 'send' });
-    const send = h('button', { type: 'submit' }, '게시');
     const hintButton = h('button', { type: 'button', class: 'hint', onclick: () => hint(id) });
     const form = h('form', {
       class: 'write',
       onsubmit: (event) => {
         event.preventDefault();
         const text = input.value.trim();
-        if (!text || typing) return;
+        if (!text) return;
         input.value = '';
         comment(id, text);
       },
-    }, input, send);
+    }, input, h('button', { type: 'submit' }, '게시'));
     let shown = -1;
     const line = (who, text, at, right) => h('div', { class: 'line' }, avatar(who, 'sm'),
       h('div', {}, h('p', {}, h('strong', {}, nameOf(who)), ' ', text, right && h('span', { class: 'right' }, '정답')), h('time', {}, at)));
     if (id === game.state.feed.at(-1)) clearPill();
     openSheet('댓글', h('div', { class: 'talkbox' }, list, hintButton, form), () => {
       const items = commentsOn(id);
-      const busy = typing?.post === id;
+      const busy = typing.filter((t) => t.post === id);
       const guessing = isStar() && current(game.state) === id;
       const left = (rabbitPost?.hints.length ?? 0) - hintsUsed(id);
       const atEnd = shown < 0 || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
       list.replaceChildren(
         rabbitPost ? line('rabbit', rabbitPost.caption.join('\n'), when(game.state.openedAt[id])) : line(id, plain.caption, plain.date),
         ...items.map((c) => line(c.who, c.text, c.at ? when(c.at) : plain.date, c.right)),
-        busy ? h('p', { class: 'typing' }, `${RABBIT}님이 입력 중`) : '',
+        busy.length > 0 ? h('p', { class: 'typing' }, busy.some((t) => t.slow) ? '신호가 약해요. 보내는 중' : `${RABBIT}님이 입력 중`) : '',
       );
       hintButton.hidden = !guessing;
-      hintButton.disabled = Boolean(typing) || left === 0;
+      hintButton.disabled = typing.length > 0 || left === 0;
       hintButton.textContent = left > 0 ? `힌트 보기 (${left}번 남음)` : '힌트를 다 썼음';
-      send.disabled = Boolean(typing);
       // 위쪽 댓글을 읽는 중에 다른 친구 댓글이 와도 화면을 끌어내리지 않는다.
-      if (busy || (items.length !== shown && (atEnd || isMine(items.at(-1))))) list.scrollTop = list.scrollHeight;
+      if (busy.length > 0 || (items.length !== shown && (atEnd || isMine(items.at(-1))))) list.scrollTop = list.scrollHeight;
       shown = items.length;
     }, 'tall');
+    sheet.post = id;
     if (matchMedia('(hover: hover)').matches) input.focus();
   }
 
@@ -506,15 +533,18 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     const dmBefore = !fresh && game.state.arrivedAt.lk;
     game = next;
     if (fresh) {
-      save = openSave(next.gameId);
+      save = openSave(next.gameId, user.role);
       cards.clear();
       feedEl.replaceChildren();
     }
+    // 미룬 글은 피드에서 빠지므로 그 글의 댓글 창도 닫는다. 열어 두면 쓴 댓글이 사라진다.
+    if (sheet?.post in POSTS && !game.state.feed.includes(sheet.post)) closeSheet();
     const opened = game.state.feed.filter((id) => !before.includes(id));
     render();
     if (fresh) {
-      // 지난번에 신호가 끊겨 못 보낸 댓글을 마저 보낸다.
+      // 지난번에 신호가 끊겨 못 보낸 댓글과 좋아요를 마저 보낸다.
       for (const draft of [...save.data.drafts]) deliver(draft);
+      for (const id of Object.keys(save.data.likes)) sendLike(id);
       return;
     }
     if (!isStar() && game.state.doneAt && !doneBefore) announce('토끼의 편지', showEnding);

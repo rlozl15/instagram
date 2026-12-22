@@ -1,4 +1,4 @@
-// 댓글, 힌트, 비밀번호를 풀었을 때
+// 댓글, 힌트, 좋아요, 비밀번호를 풀었을 때
 import { updateGame } from '../lib/due.js';
 import { cleanComment, Conflict, publicView, runPlay } from '../lib/game.js';
 import { json, readJson, roleOf } from '../lib/http.js';
@@ -12,7 +12,7 @@ export async function POST(request) {
   if (comment === null) return json({ error: 'bad comment' }, 400);
   if ((body.hint || body.done) && role !== 'star') return json({ error: 'forbidden' }, 403);
   try {
-    return json(publicView(await updateGame((game) => runPlay(game, { ...body, comment }, Date.now()))));
+    return json(publicView(await updateGame((game) => runPlay(game, { ...body, role, comment }, Date.now()))));
   } catch (error) {
     if (error instanceof Conflict) return json({ error: error.message }, 409);
     throw error;

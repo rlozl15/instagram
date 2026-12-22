@@ -239,3 +239,46 @@ test('조종 열쇠를 가진 사람에게만 초대 링크를 알려 준다', a
   assert.notEqual(links.star.split('/')[1], links.guest.split('/')[1]);
   assert.equal('links' in (await read()), false);
 });
+
+test('좋아요는 사람마다 한 번만 더해지고, 다시 누르면 빠지며, 모두에게 보인다', async () => {
+  await host({ command: 'reset' });
+  await next();
+  const { gameId } = await read();
+  const like = (who, post, on) => play.POST(request({ gameId, like: { post, on } }, as(who)));
+  await Promise.all([like('star', 'b2', true), like('star', 'b2', true), like('guest', 'b2', true), like('host', 'lp.side_b', true)]);
+  let { likes, rev } = await read();
+  assert.deepEqual([[...likes.b2].sort(), likes['lp.side_b']], [['guest', 'star'], ['host']]);
+  await like('star', 'b2', true);
+  assert.equal((await read()).rev, rev, '이미 누른 것은 다시 저장하지 않는다');
+  await like('star', 'b2', false);
+  await like('star', 'f1', true);
+  await like('star', '__proto__', true);
+  ({ likes } = await read());
+  assert.deepEqual(likes.b2, ['guest']);
+  assert.equal('f1' in likes, false, '아직 안 올라온 글에는 누를 수 없다');
+  assert.equal((await play.POST(request({ gameId, like: { post: 'b2', on: true } }))).status, 401);
+  await host({ command: 'reset' });
+  assert.deepEqual((await read()).likes, {});
+});
+
+test('좋아요 칸이 없던 때 저장된 게임도 이어서 쓴다', async () => {
+  await update('game', null, ({ likes, ...old }) => old);
+  const { gameId, likes } = await read();
+  assert.deepEqual(likes, {});
+  await play.POST(request({ gameId, like: { post: 'lp.side_b', on: true } }, as('star')));
+  assert.deepEqual((await read()).likes, { 'lp.side_b': ['star'] });
+});
+
+test('점심을 먹는 동안에는 재촉하지 않고 점심 답글을 단다', async () => {
+  const { REPLIES } = await import('../public/js/content.js');
+  await host({ command: 'reset' });
+  await next();
+  await say(write('b2', '더현대'));
+  await next();
+  await say(write('b1', '태국 음식점'));
+  await say(write('b1', '팟타이 맛있다'));
+  const { comments, state: { lunch } } = await read();
+  assert.equal(lunch, 'on');
+  assert.ok(REPLIES.right.includes(comments.at(-3).text));
+  assert.ok(REPLIES.lunch.includes(comments.at(-1).text));
+});

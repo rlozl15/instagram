@@ -2,7 +2,7 @@
 import { createApp } from './js/app.js';
 import { h } from './js/dom.js';
 import { current, DEFAULT_CONFIG, DEFAULT_NAMES, finish, newState, override, phase, press, settle } from './js/engine.js';
-import { askHint, leaveWords, newTalk, writeComment } from './js/talk.js';
+import { askHint, leaveWords, like, newTalk, writeComment } from './js/talk.js';
 import { fullTime } from './js/time.js';
 
 const SPEEDS = {
@@ -35,7 +35,7 @@ let state;
 let talk;
 
 const shown = () => clock + (nextDay ? 24 * 3600000 : 0);
-const view = () => ({ gameId: `preview-${gameId}`, rev: (rev += 1), state: structuredClone(state), comments: structuredClone(talk.comments), hints: { ...talk.hints }, config });
+const view = () => ({ gameId: `preview-${gameId}`, rev: (rev += 1), state: structuredClone(state), comments: structuredClone(talk.comments), hints: { ...talk.hints }, likes: { ...talk.likes }, config });
 const user = { role: 'star' };
 const link = {
   async comment(comment) {
@@ -47,6 +47,12 @@ const link = {
   },
   async hint(post, used) {
     askHint({ state, ...talk }, post, used, clock);
+    return view();
+  },
+  async like(post, on) {
+    const game = { state, ...talk };
+    like(game, post, user.role, on);
+    talk.likes = game.likes;
     return view();
   },
   async done() {
