@@ -13,12 +13,14 @@ const installed = matchMedia('(display-mode: standalone)').matches || navigator.
 const agent = navigator.userAgent;
 const kakao = /KAKAOTALK/i.test(agent);
 const iphone = /iPhone|iPad|iPod/.test(agent);
+const samsung = /SamsungBrowser/.test(agent);
 const pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
 let game = null;
 let pushKey = null;
 let timer;
 let dismissed = false;
+let installer = null; // 안드로이드 크롬이 주는 설치 창
 let notice = '';
 let touchedAt = Date.now();
 
@@ -112,16 +114,48 @@ async function subscribe() {
   app.render();
 }
 
+// 안드로이드 크롬에서는 메뉴를 찾지 않고 버튼으로 바로 설치한다.
+addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installer = event;
+  if (game) app.render();
+});
+addEventListener('appinstalled', () => {
+  installer = null;
+  dismissed = true;
+  app.closeSheet();
+  app.render();
+  openInstalled();
+});
+
+async function install() {
+  const prompt = installer;
+  installer = null; // 설치 창은 한 번만 쓸 수 있다.
+  app.render();
+  await prompt.prompt();
+}
+
 const step = (...parts) => h('li', {}, parts);
+const openSteps = () => [
+  step('홈 화면이나 앱 목록에 생긴 ', h('b', {}, '토끼스타그램'), ' 아이콘으로 다시 여세요.'),
+  step(h('b', {}, '알림 받기'), '를 누르고 허용하세요.'),
+];
+function openInstalled() {
+  app.openSheet('설치했어요', h('div', { class: 'guide' }, h('ol', {}, openSteps())));
+}
 function openGuide() {
   const body = iphone
     ? [step('Safari 아래쪽(또는 주소창 옆 메뉴)에서 ', h('b', {}, '공유 버튼'), '을 누르세요.'),
       step('목록에서 ', h('b', {}, '홈 화면에 추가'), '를 누르세요. 안 보이면 목록을 아래로 내려 보세요.'),
       step('홈 화면에 생긴 ', h('b', {}, '토끼스타그램'), ' 아이콘으로 다시 여세요.'),
       step(h('b', {}, '알림 받기'), '를 누르고 허용하세요.')]
-    : [step('브라우저 메뉴에서 ', h('b', {}, '홈 화면에 추가'), ' 또는 ', h('b', {}, '앱 설치'), '를 누르세요.'),
-      step('홈 화면의 ', h('b', {}, '토끼스타그램'), ' 아이콘으로 다시 여세요.'),
-      step(h('b', {}, '알림 받기'), '를 누르고 허용하세요.')];
+    : [...(samsung
+      ? [step('오른쪽 아래 ', h('b', {}, '메뉴(≡)'), '를 누르세요.'),
+        step(h('b', {}, '현재 페이지 추가'), '를 누르고 ', h('b', {}, '홈 화면'), '을 고르세요.')]
+      : [step('오른쪽 위 ', h('b', {}, '메뉴(⋮)'), '를 누르세요.'),
+        step(h('b', {}, '설치 및 바로가기 만들기'), '를 누르세요. 안 보이면 ', h('b', {}, '홈 화면에 추가'), '를 찾아보세요.'),
+        step('고르는 창이 나오면 바로가기 말고 ', h('b', {}, '설치'), '를 누르세요.')]),
+    ...openSteps()];
   app.openSheet('홈 화면에 추가하기', h('div', { class: 'guide' }, h('p', {}, '추가하면 앱처럼 열리고, 새 게시물이 올라올 때 알림이 와요.'), h('ol', {}, body)));
 }
 
@@ -132,6 +166,11 @@ function banner() {
     return h('aside', { class: 'banner' },
       h('p', {}, `카카오톡 안에서는 설치할 수 없어요. ${iphone ? 'Safari' : '브라우저'}에서 열어 주세요. 버튼이 안 되면 오른쪽 아래 공유 버튼에서 "${iphone ? 'Safari로 열기' : '다른 브라우저로 열기'}"를 누르세요.`),
       h('button', { class: 'ask', onclick: () => { location.href = `kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}`; } }, `${iphone ? 'Safari' : '브라우저'}로 열기`));
+  }
+  if (!installed && installer) {
+    return h('aside', { class: 'banner' },
+      h('p', {}, '앱으로 설치하면 새 게시물 알림을 받을 수 있어요.'),
+      h('div', { class: 'row' }, h('button', { class: 'more', onclick: install }, h('strong', {}, '설치하기')), h('button', { class: 'more', onclick: () => { dismissed = true; app.render(); } }, '나중에')));
   }
   if (!installed) {
     return h('aside', { class: 'banner' },
