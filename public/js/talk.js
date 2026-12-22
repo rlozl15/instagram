@@ -27,13 +27,17 @@ export function writeComment(game, { id, post, who, text }, now) {
     game.comments.push({ id, post, who, text, at: now });
     return true;
   }
-  game.comments.push({ id, post, who, text, at: now });
+  const written = { id, post, who, text, at: now };
+  game.comments.push(written);
   if (!(post in POSTS)) return true;
   const guessing = current(game.state) === post;
   let kind = guessing && !isChat(text) ? 'wrong' : 'chat';
   if (guessing && isAnswer(post, text)) {
     solve(game.state, post, now);
     kind = 'right';
+    written.right = true;
+  } else if (game.state.solvedAt[post] && !game.state.arrivedAt[post]) {
+    kind = 'solved';
   }
   rabbit(game, post, id, say(game, kind), now);
   return true;

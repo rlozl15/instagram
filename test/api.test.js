@@ -162,3 +162,17 @@ test('아이디는 조종 페이지에서 바꾸고, 빈 값이나 토끼 이름
   await host({ config: { names: { star: ' ', guest: 'hanna_day', host: 'urabbit' } } });
   assert.deepEqual((await read()).config.names, { star: 'yellny', guest: 'hanna_day', host: 'angie' });
 });
+
+test('정답 댓글에는 표시가 남고, 맞힌 뒤의 말에는 맞혔다는 답이 온다', async () => {
+  const { REPLIES } = await import('../public/js/content.js');
+  await host({ command: 'reset' });
+  await next();
+  await say(write('b2', '더현대', guest));
+  await say(write('b2', '화장실인가?'));
+  await say(write('b2', '더현대'));
+  await say(write('b2', '맞힌거야?'));
+  const { comments } = await read();
+  assert.deepEqual(comments.filter((c) => c.right).map((c) => [c.who, c.text]), [['star', '더현대']]);
+  assert.ok(REPLIES.right.includes(comments[4].text));
+  assert.ok(REPLIES.solved.includes(comments[6].text));
+});

@@ -169,7 +169,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       const guess = current(game.state) === id;
       status.replaceChildren(guess && isStar()
         ? h('button', { class: 'ask', onclick: () => openComments(id) }, '여기가 어디인지 댓글로 맞혀 보기')
-        : h('p', { class: 'found' }, arrivedAt[id] ? '찾았지만 도망감' : solvedAt[id] ? '맞혔다! 이제 잡으러 가자' : ''));
+        : h('p', { class: 'found' }, arrivedAt[id] ? '맞혔지만 토끼가 도망갔어요' : solvedAt[id] ? '정답이에요! 이제 토끼를 잡으러 가요' : ''));
       fillTalk(talk, id);
     };
     return { el, refresh };
@@ -277,9 +277,11 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       },
     }, input, send);
     let shown = -1;
-    const line = (who, text, at) => h('div', { class: 'line' }, avatar(who, 'sm'),
-      h('div', {}, h('p', {}, h('strong', {}, nameOf(who)), ' ', text), h('time', {}, at)));
-    openSheet('댓글', h('div', { class: 'talkbox' }, list, hintButton, form), () => {
+    const verdict = h('p', { class: 'verdict', role: 'status' });
+    const line = (who, text, at, right) => h('div', { class: 'line' }, avatar(who, 'sm'),
+      h('div', {}, h('p', {}, h('strong', {}, nameOf(who)), ' ', text, right && h('span', { class: 'right' }, '정답')), h('time', {}, at)));
+    if (id === game.state.feed.at(-1)) clearPill();
+    openSheet('댓글', h('div', { class: 'talkbox' }, list, verdict, hintButton, form), () => {
       const items = commentsOn(id);
       const busy = typing?.post === id;
       const guessing = isStar() && current(game.state) === id;
@@ -287,9 +289,12 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       const atEnd = shown < 0 || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
       list.replaceChildren(
         rabbitPost ? line('rabbit', rabbitPost.caption.join('\n'), postTime(game.state.openedAt[id])) : line(id, plain.caption, plain.date),
-        ...items.map((c) => line(c.who, c.text, postTime(c.at))),
+        ...items.map((c) => line(c.who, c.text, postTime(c.at), c.right)),
         busy ? h('p', { class: 'typing' }, `${RABBIT}님이 입력 중`) : '',
       );
+      const { solvedAt, arrivedAt } = game.state;
+      verdict.hidden = busy || !solvedAt[id];
+      verdict.textContent = arrivedAt[id] ? '맞혔지만 토끼가 도망갔어요' : '정답이에요! 이제 토끼를 잡으러 가요';
       hintButton.hidden = !guessing;
       hintButton.disabled = Boolean(typing) || left === 0;
       hintButton.textContent = left > 0 ? `힌트 보기 (${left}번 남음)` : '힌트를 다 썼음';
@@ -515,8 +520,10 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     else if (game.state.story && game.state.story.at !== storyBefore) announce('새 스토리', openStory);
   }
 
+  const clearPill = () => root.querySelectorAll('.pill').forEach((p) => p.remove());
+
   function announce(label, action) {
-    root.querySelectorAll('.pill').forEach((p) => p.remove());
+    clearPill();
     if (label === '새 게시물' && view === 'home' && window.scrollY < 40 && !sheet) {
       cards.get(game.state.feed.at(-1))?.el.classList.add('arrive');
       return;

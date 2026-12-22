@@ -91,6 +91,9 @@ button:disabled { cursor: default; }
 .line { display: flex; gap: 10px; margin-bottom: 14px; }
 .line p { white-space: pre-line; }
 .line time { color: var(--soft); font-size: 12px; }
+.right { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 10px; background: #1f7a4d; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; }
+.verdict { margin: 0 16px 8px; padding: 12px; border-radius: 12px; background: #e2f5ea; color: #155c39; font-weight: 700; font-size: 15px; text-align: center; animation: arrive .4s ease-out; }
+.verdict[hidden] { display: none; }
 .typing { color: var(--soft); font-size: 13px; padding-left: 40px; }
 .typing::after { content: '...'; }
 .hint { min-height: 44px; margin: 0 16px 8px; border-radius: 12px; background: var(--tint); color: var(--accent-ink); font-weight: 700; font-size: 14px; }

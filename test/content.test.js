@@ -57,3 +57,9 @@ test('날짜는 실제로 올라온 날과 시각이다', () => {
   assert.equal(isPast('12월 27일', at('2026-12-27')), true);
   assert.equal(isPast('12월 27일', at('2027-01-02')), true);
 });
+
+test('맞았는지 틀렸는지 토끼의 첫마디로 알 수 있다', () => {
+  for (const line of REPLIES.right) assert.match(line, /^(정답|맞음)/);
+  for (const line of REPLIES.wrong) assert.match(line, /^(땡|아님|아닌데|틀림)/);
+  for (const line of REPLIES.solved) assert.match(line, /맞/);
+});
