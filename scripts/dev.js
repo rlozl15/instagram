@@ -7,7 +7,7 @@ process.env.LOCAL_STORE ??= '.data';
 process.env.CONTROL_KEY ??= 'dev';
 const port = Number(process.env.PORT ?? 3000);
 const root = path.resolve('public');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const APIS = ['state', 'play', 'device', 'control'];
 
 createServer(async (req, res) => {

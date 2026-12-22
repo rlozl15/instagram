@@ -189,3 +189,6 @@ button:disabled { cursor: default; }
 #host .go:disabled { background: #55555e; color: #ddd; }
 #host a { display: grid; place-items: center; width: 60px; border-radius: 10px; background: #3a3a42; color: #fff; font-size: 14px; text-decoration: none; }
 :root:has(#host) .nav { padding-bottom: 0; }
+
+#splash { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #fff; }
+#splash.out { opacity: 0; transition: opacity .3s; }

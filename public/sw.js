@@ -1,6 +1,6 @@
 const CACHE = 'urabbit-v1';
 const PHOTOS = ['b2-1', 'b2-2', 'b2-3', 'b1-1', 'b1-2', 'b1-3', 'f4-1', 'f4-2', 'f5-1', 'f5-2', 'v-1', 'v-2', 'v-3', 'f6-1', 'f6-2', 'f1-1', 'f1-2', 'lk-1', 'lk-2', 'pizza-1', 'star-1', 'star-2', 'cat-1', 'cat-2', 'record-1', 'neon-1', 'bird-1', 'garden-1', 'sunset-1'];
-const SHELL = ['/', '/friend', '/style.css', ...['main', 'app', 'content', 'dom', 'engine', 'feed', 'fireworks', 'host', 'remote', 'save', 'talk', 'time'].map((name) => `/js/${name}.js`), '/manifest.webmanifest', '/friend.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', ...['star', 'guest', 'host'].map((who) => `/people/${who}.webp`)];
+const SHELL = ['/', '/friend', '/style.css', ...['main', 'app', 'content', 'dom', 'engine', 'feed', 'fireworks', 'host', 'remote', 'save', 'talk', 'time'].map((name) => `/js/${name}.js`), '/manifest.webmanifest', '/friend.webmanifest', '/icons/icon-192.png', '/icons/logo.svg', ...['star', 'guest', 'host'].map((who) => `/people/${who}.webp`)];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -60,12 +60,22 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// 브라우저 탭 말고 설치한 앱으로 열린 화면인지 물어본다. 잠든 화면은 답하지 않는다.
+const isApp = (client) => new Promise((done) => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = ({ data }) => done(data === true);
+  setTimeout(() => done(false), 300);
+  client.postMessage('app?', [port2]);
+});
+
+async function openApp(url) {
+  const all = await self.clients.matchAll({ type: 'window' });
+  const answers = await Promise.all(all.map(isApp));
+  const open = all[answers.indexOf(true)];
+  return open ? open.focus() : self.clients.openWindow(url);
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window' }).then((all) => {
-      const open = all.find((client) => !new URL(client.url).pathname.startsWith('/control'));
-      return open ? open.focus() : self.clients.openWindow(event.notification.data ?? '/');
-    }),
-  );
+  event.waitUntil(openApp(event.notification.data ?? '/'));
 });
