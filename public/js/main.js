@@ -1,10 +1,14 @@
 // 친구 휴대폰: 서버에서 상태를 받아 화면을 열고, 설치와 알림을 안내한다.
 import { createApp } from './app.js';
 import { h } from './dom.js';
+import { createBar } from './host.js';
+import { getKey } from './remote.js';
 
 const POLL = { waiting: 15000, chasing: 6000, soon: 5000, done: 60000 };
 const IDLE = 20 * 60000; // 이만큼 손대지 않고 켜 두면 서버에 뜸하게 묻는다.
-const guest = location.pathname.startsWith('/friend');
+const role = location.pathname.startsWith('/friend') ? 'guest' : location.pathname.startsWith('/me') ? 'host' : 'star';
+const host = role === 'host';
+if (host && !getKey()) location.replace('/control'); // 내 화면은 조종 열쇠가 있어야 열린다.
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const agent = navigator.userAgent;
 const kakao = /KAKAOTALK/i.test(agent);
@@ -18,12 +22,16 @@ let dismissed = false;
 let notice = '';
 let touchedAt = Date.now();
 
+const hostHeaders = () => (host ? { 'x-control-key': getKey() } : {});
+
 async function send(path, body) {
-  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...hostHeaders() }, body: JSON.stringify(body) });
   // 게임이 새로 시작됐거나 받아 주지 않는 내용이면 다시 보내지 않고 지금 상태를 받는다.
   if (response.status >= 400 && response.status < 500) return load();
   if (!response.ok) throw new Error(`${path} ${response.status}`);
-  return remember(await response.json());
+  const next = await response.json();
+  // 내 화면은 조종에 필요한 설정까지 갖고 있으므로 친구용 답으로 덮지 않는다.
+  return remember(host ? { ...next, config: game.config } : next);
 }
 
 function remember(next) {
@@ -33,7 +41,8 @@ function remember(next) {
 }
 
 async function load() {
-  const response = await fetch(`/api/state${game ? `?have=${game.gameId}.${game.rev}` : ''}`);
+  const response = await fetch(`/api/${host ? 'control' : 'state'}${game ? `?have=${game.gameId}.${game.rev}` : ''}`, { headers: hostHeaders() });
+  if (host && response.status === 401) location.replace('/control');
   if (!response.ok) throw new Error(`state ${response.status}`);
   const next = await response.json();
   return next.same ? game : remember(next);
@@ -55,30 +64,10 @@ const link = {
   comment: ({ at, ...comment }) => insist({ comment }),
   hint: (post, used) => insist({ hint: { post, used } }),
   done: () => insist({ done: true }),
-  openControl: guest ? undefined : () => { location.href = '/control'; },
+  openControl: role === 'guest' ? undefined : () => { location.href = '/control'; },
 };
 
 // ---------- 설치와 알림 ----------
-const user = {
-  role: guest ? 'guest' : 'star',
-  id: remembered('guest-id', () => crypto.randomUUID()),
-  name: remembered('guest-name', () => ''),
-  rename(name) {
-    user.name = name;
-    try { localStorage.setItem('guest-name', name); } catch { /* 저장 못 하면 다음에 다시 묻는다 */ }
-  },
-};
-
-function remembered(key, make) {
-  try {
-    const value = localStorage.getItem(key) ?? make();
-    localStorage.setItem(key, value);
-    return value;
-  } catch {
-    return make();
-  }
-}
-
 function deviceId() {
   try {
     let id = localStorage.getItem('device');
@@ -98,7 +87,7 @@ async function hello(subscription) {
   const response = await fetch('/api/device', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, installed, guest, subscription: subscription ?? undefined }),
+    body: JSON.stringify({ id, installed, role, subscription: subscription ?? undefined }),
   });
   if (!response.ok) throw new Error(`device ${response.status}`);
 }
@@ -156,18 +145,24 @@ function banner() {
 }
 
 // ---------- 시작 ----------
-const app = createApp(document.getElementById('app'), link, { user, banner });
+const app = createApp(document.getElementById('app'), link, { user: { role }, banner });
+const bar = host && createBar(document.getElementById('host'), {
+  getGame: () => game,
+  apply: (next) => app.apply(remember(next)),
+  sync: () => sync(),
+});
 
 async function sync() {
   clearTimeout(timer);
   if (document.hidden) return;
   try {
     app.apply(await load());
+    bar?.draw?.();
   } catch {
     if (!game) document.getElementById('app').dataset.offline = '';
   }
   if (game) delete document.getElementById('app').dataset.offline;
-  const pause = game ? POLL[app.phase()] ?? (guest ? 10000 : 15000) : 4000;
+  const pause = game ? POLL[app.phase()] ?? (role === 'star' ? 15000 : 8000) : 4000;
   timer = setTimeout(sync, Date.now() - touchedAt > IDLE ? Math.max(pause, 120000) : pause);
 }
 

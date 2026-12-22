@@ -8,6 +8,9 @@ const LATE_ORDER = ['f5', 'f6', 'f4'];
 // 점심 뒤 스토리가 올라오고 새 게시글이 올라올 때까지
 const HEAD_START = 2 * 60000;
 
+// 피드에 보이는 아이디. 조종 페이지에서 바꿀 수 있다.
+export const DEFAULT_NAMES = { star: 'yellny', guest: 'hannah', host: 'angie' };
+
 export const DEFAULT_CONFIG = { villageAt: '14:20', minutes: 10 };
 
 export const newState = () => ({

@@ -8,10 +8,12 @@ import { load } from '../lib/store.js';
 export async function GET(request) {
   if (!isHost(request)) return json({ error: 'unauthorized' }, 401);
   const game = await loadSettled();
-  if (!new URL(request.url).searchParams.has('devices')) return json(game);
+  const query = new URL(request.url).searchParams;
+  if (query.get('have') === `${game.gameId}.${game.rev}`) return json({ same: true });
+  if (!query.has('devices')) return json({ ...game, pushKey: process.env.VAPID_PUBLIC_KEY ?? null });
   const { devices } = await load('devices', { devices: {} });
   const list = Object.values(devices)
-    .map(({ subscription, seenAt, installed, guest }) => ({ push: Boolean(subscription), seenAt, installed, guest }))
+    .map(({ subscription, seenAt, installed, role }) => ({ push: Boolean(subscription), seenAt, installed, role }))
     .sort((a, b) => b.seenAt - a.seenAt);
   return json({ ...game, devices: list });
 }
@@ -22,7 +24,7 @@ export async function POST(request) {
   if (!body) return json({ error: 'bad request' }, 400);
 
   if (body.config && typeof body.config === 'object') {
-    return json(await updateGame((g) => ({ ...g, config: { ...g.config, ...cleanConfig(body.config) } })));
+    return json(await updateGame((g) => ({ ...g, config: { ...g.config, ...cleanConfig(body.config, g.config) } })));
   }
   if (body.command === 'wait') return json(await holdUntilDue());
   if (!COMMANDS.includes(body.command)) return json({ error: 'bad command' }, 400);

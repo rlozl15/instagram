@@ -17,7 +17,7 @@ const host = (body) => (body ? control.POST(request(body, { 'x-control-key': 'te
 const read = async () => (await state.GET(request())).json();
 let count = 0;
 const write = (post, text, more = {}) => ({ id: `comment-${(count += 1)}`, post, who: 'star', text, ...more });
-const guest = { who: 'guest', by: 'guest-0001', name: '친구' };
+const guest = { who: 'guest' };
 const answers = { b2: '더현대', b1: '지하 1층', f4: '4층', f5: '치이카와', v: '빌리지', f6: '6층', f1: '1층', lk: '사물함' };
 const say = async (comment) => play.POST(request({ gameId: (await read()).gameId, comment }));
 const next = async () => host({ command: 'next', step: (await read()).state.step });
@@ -90,7 +90,7 @@ test('다른 친구의 댓글은 모두에게 보이지만 토끼도 게임도 �
   await next();
   await say(write('b2', '더현대지?', guest));
   let game = await read();
-  assert.deepEqual(game.comments.map((c) => [c.who, c.name, c.text]), [['guest', '친구', '더현대지?']]);
+  assert.deepEqual(game.comments.map((c) => [c.who, c.text]), [['guest', '더현대지?']]);
   assert.deepEqual(game.state.solvedAt, {});
 
   await say(write('b2', '음 화장실?'));
@@ -111,7 +111,6 @@ test('일반 게시물에도 댓글이 달리고 토끼는 답하지 않는다. 
   await say(write('f1', '폭포'));
   await say(write('없는글', '안녕', guest));
   assert.deepEqual((await read()).comments.map((c) => [c.post, c.who]), [['lp.side_b', 'star']]);
-  assert.equal((await say(write('lp.side_b', '이름 없음', { who: 'guest', by: 'guest-0001' }))).status, 400);
   assert.equal((await say(write('lp.side_b', '토끼인 척', { who: 'rabbit' }))).status, 400);
 });
 
@@ -141,7 +140,25 @@ test('바뀐 것이 없으면 짧게 답한다', async () => {
 test('여러 명이 동시에 댓글을 남겨도 사라지지 않는다', async () => {
   await host({ command: 'reset' });
   const { gameId } = await read();
-  const all = Array.from({ length: 12 }, (_, i) => play.POST(request({ gameId, comment: write('lp.side_b', `댓글 ${i}`, { ...guest, by: `guest-00${10 + i}` }) })));
+  const all = Array.from({ length: 12 }, (_, i) => play.POST(request({ gameId, comment: write('lp.side_b', `댓글 ${i}`, guest) })));
   await Promise.all(all);
   assert.equal((await read()).comments.length, 12);
+});
+
+test('내 댓글은 조종 열쇠가 있어야 남고, 토끼는 답하지 않는다', async () => {
+  await host({ command: 'reset' });
+  await next();
+  const { gameId } = await read();
+  const body = { gameId, comment: write('b2', '더현대', { who: 'host' }) };
+  assert.equal((await play.POST(request(body))).status, 401);
+  assert.equal((await play.POST(request(body, { 'x-control-key': 'test-key' }))).status, 200);
+  const game = await read();
+  assert.deepEqual(game.comments.map((c) => c.who), ['host']);
+  assert.deepEqual(game.state.solvedAt, {});
+});
+
+test('아이디는 조종 페이지에서 바꾸고, 빈 값이나 토끼 이름은 무시한다', async () => {
+  assert.deepEqual((await read()).config.names, { star: 'yellny', guest: 'hannah', host: 'angie' });
+  await host({ config: { names: { star: ' ', guest: 'hanna_day', host: 'urabbit' } } });
+  assert.deepEqual((await read()).config.names, { star: 'yellny', guest: 'hanna_day', host: 'angie' });
 });

@@ -1,11 +1,11 @@
-// 댓글 규칙. 서버와 미리보기가 함께 쓴다. 토끼는 생일 주인공(star)의 댓글에만 답한다.
+// 댓글 규칙. 서버와 미리보기가 함께 쓴다. 토끼는 생일 주인공(star)의 댓글에만 답하고,
+// 친구(guest)와 나(host)의 댓글은 남기기만 한다.
 import { isAnswer, isChat, POSTS, REPLIES } from './content.js';
 import { current, solve } from './engine.js';
 import { FEED } from './feed.js';
 import { draw } from './save.js';
 
 export const MAX_TEXT = 80;
-export const MAX_NAME = 12;
 const MAX_COMMENTS = 600;
 
 export const newTalk = () => ({ comments: [], hints: {}, bags: {} });
@@ -20,11 +20,11 @@ function rabbit(game, post, to, text, now) {
 const say = (game, kind) => draw(game.bags, kind, REPLIES[kind]);
 
 // 남겼으면 true. 같은 댓글이 두 번 와도 한 번만 남긴다.
-export function writeComment(game, { id, post, who, by, name, text }, now) {
+export function writeComment(game, { id, post, who, text }, now) {
   if (game.comments.some((c) => c.id === id)) return false;
   if (!isOpen(game, post) || game.comments.length >= MAX_COMMENTS) return false;
   if (who !== 'star') {
-    game.comments.push({ id, post, who: 'guest', by, name, text, at: now });
+    game.comments.push({ id, post, who, text, at: now });
     return true;
   }
   game.comments.push({ id, post, who, text, at: now });

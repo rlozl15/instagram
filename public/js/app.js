@@ -1,12 +1,12 @@
 // 피드 화면. 게임 상태와 댓글은 link(서버 또는 미리보기)에서 받고, 수첩과 좋아요는 휴대폰에 남긴다.
-// user.role이 star면 생일 주인공, guest면 함께 보는 친구다.
+// user.role: star는 생일 주인공, guest는 친구, host는 나
 import { CODE_HASH, DM, ENDING, POSTS, REPLIES, STORIES } from './content.js';
 import { h, icon } from './dom.js';
 import { current, phase } from './engine.js';
 import { FEED } from './feed.js';
 import { startFireworks } from './fireworks.js';
 import { draw, openSave } from './save.js';
-import { MAX_NAME, MAX_TEXT } from './talk.js';
+import { MAX_TEXT } from './talk.js';
 import { isPast, postTime } from './time.js';
 
 const RABBIT = 'urabbit';
@@ -38,13 +38,9 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   // 이 휴대폰을 쓰는 사람. 사진 대신 사람 모양 아이콘을 쓴다.
   const ME = null;
   const isStar = () => user.role === 'star';
-  const me = () => (isStar() ? game.config.name : user.name) || '나';
-  const isMine = (c) => (isStar() ? c.who === 'star' : c.who === 'guest' && c.by === user.id);
-  const nameOf = (c) => {
-    if (c.who === 'rabbit') return RABBIT;
-    if (isMine(c)) return me();
-    return c.who === 'star' ? game.config.name || '생일 주인공' : c.name;
-  };
+  const me = () => game.config.names[user.role];
+  const isMine = (c) => c.who === user.role;
+  const nameOf = (c) => (c.who === 'rabbit' ? RABBIT : game.config.names[c.who]);
   const avatar = (user, size = 'md') => user === RABBIT
     ? h('img', { class: `avatar ${size}`, src: AVATAR, alt: '' })
     : user === null ? h('span', { class: `avatar ${size} me` }, icon('person'))
@@ -255,7 +251,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   }
 
   function comment(post, text) {
-    const draft = { id: newId(), post, who: user.role, text, at: now(), ...(isStar() ? {} : { by: user.id, name: user.name }) };
+    const draft = { id: newId(), post, who: user.role, text, at: now() };
     save.data.drafts.push(draft);
     save.commit();
     deliver(draft);
@@ -264,32 +260,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   const hintsUsed = (post) => game.hints[post] ?? 0;
   const hint = (post) => withTyping(post, `hint:${post}:${hintsUsed(post)}`, link.hint(post, hintsUsed(post)));
 
-  // 함께 보는 친구는 댓글을 처음 남길 때 이름을 정한다.
-  function askName(after) {
-    const input = h('input', { type: 'text', id: 'my-name', maxlength: String(MAX_NAME), autocomplete: 'off', enterkeyhint: 'done' });
-    input.value = user.name ?? '';
-    const note = h('p', { class: 'note', role: 'alert' });
-    openSheet('이름 정하기', h('form', {
-      class: 'naming',
-      onsubmit: (event) => {
-        event.preventDefault();
-        const name = input.value.trim();
-        if (!name) return;
-        if (name.toLowerCase().replace(/\s/g, '') === RABBIT) {
-          note.textContent = '그건 토끼 이름이에요.';
-          return;
-        }
-        user.rename(name);
-        closeSheet();
-        render();
-        after?.();
-      },
-    }, h('label', { for: 'my-name' }, '댓글에 보일 이름을 적어 주세요.'), input, note, h('button', { class: 'ask', type: 'submit' }, '정하기')));
-    input.focus();
-  }
-
   function openComments(id) {
-    if (!isStar() && !user.name) return askName(() => openComments(id));
     const rabbitPost = POSTS[id];
     const plain = FEED.find((p) => p.user === id);
     const list = h('div', { class: 'comments', 'aria-live': 'polite' });
@@ -329,7 +300,6 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       shown = items.length;
     }, 'tall');
     if (matchMedia('(hover: hover)').matches) input.focus();
-    return undefined;
   }
 
   // ---------- 스토리 ----------
@@ -421,8 +391,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   function renderMe() {
     screen.replaceChildren(
       h('header', { class: 'top', 'data-view': 'me' }, h('h1', {}, me())),
-      h('section', { class: 'profile' }, avatar(ME, 'xl'), counts([['게시물', 0], ['팔로워', 1], ['팔로잉', 1]]),
-        !isStar() && h('button', { class: 'rename', onclick: () => askName() }, user.name ? '이름 바꾸기' : '이름 정하기')),
+      h('section', { class: 'profile' }, avatar(ME, 'xl'), counts([['게시물', 0], ['팔로워', 1], ['팔로잉', 1]])),
       h('section', { class: 'follows' }, h('h2', {}, '팔로잉'), rabbitLink()),
       h('p', { class: 'empty' }, '아직 올린 게시물이 없어요'),
     );
@@ -504,7 +473,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       const birthday = line === '생일 축하함';
       // 지난 문구를 끌어내려 읽고 있으면 억지로 내려보내지 않는다.
       const reading = list.scrollTop < middle() - 80;
-      current = h('p', { class: `bubble ${birthday ? 'big' : ''}` }, birthday && game.config.name ? `${game.config.name} 생일 축하함` : line);
+      current = h('p', { class: `bubble ${birthday ? 'big' : ''}` }, birthday ? `${game.config.names.star} 생일 축하함` : line);
       list.append(current);
       if (!reading) list.scrollTo({ top: middle(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       if (birthday) {

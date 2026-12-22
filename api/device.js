@@ -9,7 +9,7 @@ export async function POST(request) {
   const body = await readJson(request);
   if (!body || !/^[a-z0-9-]{8,40}$/i.test(body.id ?? '')) return json({ error: 'bad request' }, 400);
 
-  const device = { seenAt: Date.now(), installed: body.installed === true, guest: body.guest === true };
+  const device = { seenAt: Date.now(), installed: body.installed === true, role: ['guest', 'host'].includes(body.role) ? body.role : 'star' };
   if (body.subscription) {
     const { endpoint, keys } = body.subscription;
     if (!isPushEndpoint(endpoint) || typeof keys?.p256dh !== 'string' || typeof keys?.auth !== 'string') {
