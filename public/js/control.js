@@ -15,6 +15,8 @@ let message = '';
 let busy = false;
 let timer;
 let sure = false;
+let touchedAt = Date.now();
+let blackOpen = false;
 let held = 0; // 서버에 맡긴 예약 글의 시각
 
 async function call(body, query = '') {
@@ -43,7 +45,9 @@ async function refresh(withDevices = false) {
     message = '신호가 약해요. 다시 연결하는 중이에요.';
     draw();
   }
-  timer = setTimeout(refresh, 8000);
+  // 켜 둔 채 잊은 화면이 무료 저장소의 읽기 횟수를 다 쓰지 않게 한다.
+  const idle = !blackOpen && Date.now() - touchedAt > 20 * 60000;
+  timer = setTimeout(refresh, idle ? 120000 : 8000);
 }
 
 // 2분 뒤 글을 서버에 맡긴다. 맡긴 뒤에는 이 화면이 꺼져도 올라간다.
@@ -158,7 +162,8 @@ function build() {
     h('section', {}, layout.now, layout.tip, layout.alert, layout.go, h('button', { onclick: openBlack }, '검은 화면으로 몰래 누르기'), layout.message),
     h('section', {}, h('h2', {}, '오늘 정할 것'), lockerLabel, nameLabel, h('div', { class: 'two' }, villageLabel, minutesLabel), h('button', { onclick: save }, '저장')),
     h('section', {}, h('h2', {}, '비상 버튼'), h('div', { class: 'two' }, layout.village, layout.defer, layout.pass, layout.ping), layout.reset),
-    h('section', {}, h('h2', {}, '친구 휴대폰'), layout.phones, h('button', { onclick: () => refresh(true) }, '새로 확인')));
+    h('section', {}, h('h2', {}, '접속한 휴대폰'), layout.phones, h('button', { onclick: () => refresh(true) }, '새로 확인')),
+    h('section', {}, h('h2', {}, '다른 친구와 내가 볼 주소'), h('p', {}, h('a', { href: '/friend' }, `${location.origin}/friend`)), h('p', { class: 'soft' }, '생일 주인공에게는 이 주소 말고 기본 주소를 보내세요.')));
 }
 
 function draw() {
@@ -182,12 +187,13 @@ function draw() {
   layout.reset.disabled = busy;
   layout.reset.textContent = sure ? '정말 처음부터? 한 번 더 누르세요' : '처음부터 다시 하기 (초기화)';
   layout.phones.replaceChildren(...(devices.length
-    ? devices.map((d) => h('p', {}, `${d.installed ? '앱으로 열음' : '브라우저로 열음'} · 알림 ${d.push ? '켜짐' : '꺼짐'} · ${Math.max(0, Math.round((Date.now() - d.seenAt) / 60000))}분 전`))
+    ? devices.map((d) => h('p', {}, `${d.guest ? '친구' : '생일 주인공'} · ${d.installed ? '앱으로 열음' : '브라우저로 열음'} · 알림 ${d.push ? '켜짐' : '꺼짐'} · ${Math.max(0, Math.round((Date.now() - d.seenAt) / 60000))}분 전`))
     : [h('p', {}, '아직 접속한 휴대폰이 없어요.')]));
 }
 
 // ---------- 검은 화면: 두 번 톡톡 = 다음, 2초 길게 = 나가기 ----------
 async function openBlack() {
+  blackOpen = true;
   const tip = h('p', {}, '두 번 톡톡 누르면 다음으로 넘어가요. 성공하면 짧게 한 번, 못 했으면 세 번 진동해요. 나가려면 2초 동안 길게 누르세요.');
   let last = 0;
   let hold;
@@ -196,6 +202,7 @@ async function openBlack() {
   const keepAwake = async () => { try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; } };
   const awakeAgain = () => !document.hidden && keepAwake();
   const close = () => {
+    blackOpen = false;
     clearTimeout(hold);
     document.removeEventListener('visibilitychange', awakeAgain);
     lock?.release();
@@ -224,5 +231,10 @@ async function openBlack() {
 }
 
 document.addEventListener('visibilitychange', () => refresh());
+document.addEventListener('pointerdown', () => {
+  const idle = Date.now() - touchedAt > 20 * 60000;
+  touchedAt = Date.now();
+  if (idle) refresh();
+});
 if (key) refresh(true);
 else askKey();

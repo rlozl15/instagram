@@ -1,7 +1,8 @@
 // 조종 없는 미리보기. 서버 대신 이 화면 안에서 같은 순서 규칙을 돌리고, 시계는 가짜로 흐른다.
 import { createApp } from './js/app.js';
 import { h } from './js/dom.js';
-import { current, DEFAULT_CONFIG, finish, newState, override, phase, press, settle, solve } from './js/engine.js';
+import { current, DEFAULT_CONFIG, finish, newState, override, phase, press, settle } from './js/engine.js';
+import { askHint, leaveWords, newTalk, writeComment } from './js/talk.js';
 import { postTime } from './js/time.js';
 
 const SPEEDS = {
@@ -28,14 +29,22 @@ const config = { ...DEFAULT_CONFIG, name: '', locker: '○○' };
 let speed = '보통';
 let gameId = 0;
 let clock;
+let rev = 0;
 let state;
+let talk;
 
-const view = () => ({ gameId: `preview-${gameId}`, state: structuredClone(state), config });
+const view = () => ({ gameId: `preview-${gameId}`, rev: (rev += 1), state: structuredClone(state), comments: structuredClone(talk.comments), hints: { ...talk.hints }, config });
+const user = { role: 'star', id: 'preview-friend', name: '', rename(name) { user.name = name; } };
 const link = {
-  async solve(id) {
-    clock += (SPEEDS[speed].minutes * 60000) / 3;
-    solve(state, id, clock);
+  async comment(comment) {
+    const before = current(state);
+    writeComment({ state, ...talk }, comment, clock);
+    if (current(state) !== before) clock += (SPEEDS[speed].minutes * 60000) / 3;
     drawBar();
+    return view();
+  },
+  async hint(post, used) {
+    askHint({ state, ...talk }, post, used, clock);
     return view();
   },
   async done() {
@@ -45,7 +54,7 @@ const link = {
   },
 };
 
-const app = createApp(document.getElementById('app'), link, { now: () => clock });
+const app = createApp(document.getElementById('app'), link, { user, now: () => clock });
 
 function forward() {
   const now = phase(state);
@@ -60,6 +69,7 @@ function forward() {
     else if (now === 'rest') clock = Math.max(clock, at('14:20'));
     else clock += (SPEEDS[speed].minutes * 60000) * (2 / 3);
     press(state, clock, config);
+    leaveWords({ state, ...talk }, clock);
   }
   app.apply(view());
   drawBar();
@@ -69,6 +79,7 @@ function restart() {
   gameId = Date.now();
   clock = at('12:30');
   state = newState();
+  talk = newTalk();
   press(state, clock, config);
   app.closeSheet();
   app.apply(view());
@@ -85,6 +96,8 @@ function drawBar() {
     h('div', { class: 'row' },
       Object.keys(SPEEDS).map((name) => h('button', { 'aria-pressed': String(name === speed), onclick: () => { speed = name; restart(); } }, name)),
       h('button', { onclick: restart }, '처음부터')),
+    h('div', { class: 'row' }, [['star', '생일 주인공 화면'], ['guest', '다른 친구 화면']].map(([role, label]) =>
+      h('button', { 'aria-pressed': String(role === user.role), onclick: () => { user.role = role; app.closeSheet(); app.render(); drawBar(); } }, label))),
   );
 }
 

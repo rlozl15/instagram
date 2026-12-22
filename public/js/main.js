@@ -2,7 +2,9 @@
 import { createApp } from './app.js';
 import { h } from './dom.js';
 
-const POLL = { waiting: 15000, chasing: 6000, soon: 4000, done: 60000 };
+const POLL = { waiting: 15000, chasing: 6000, soon: 5000, done: 60000 };
+const IDLE = 20 * 60000; // 이만큼 손대지 않고 켜 두면 서버에 뜸하게 묻는다.
+const guest = location.pathname.startsWith('/friend');
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const agent = navigator.userAgent;
 const kakao = /KAKAOTALK/i.test(agent);
@@ -14,31 +16,35 @@ let pushKey = null;
 let timer;
 let dismissed = false;
 let notice = '';
+let touchedAt = Date.now();
 
 async function send(path, body) {
   const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (response.status === 409) return load();
+  // 게임이 새로 시작됐거나 받아 주지 않는 내용이면 다시 보내지 않고 지금 상태를 받는다.
+  if (response.status >= 400 && response.status < 500) return load();
   if (!response.ok) throw new Error(`${path} ${response.status}`);
   return remember(await response.json());
 }
 
 function remember(next) {
-  game = next;
   if ('pushKey' in next) pushKey = next.pushKey;
-  return next;
+  if (!game || next.gameId !== game.gameId || next.rev > game.rev) game = next;
+  return game;
 }
 
 async function load() {
-  const response = await fetch('/api/state');
+  const response = await fetch(`/api/state${game ? `?have=${game.gameId}.${game.rev}` : ''}`);
   if (!response.ok) throw new Error(`state ${response.status}`);
-  return remember(await response.json());
+  const next = await response.json();
+  return next.same ? game : remember(next);
 }
 
 // 지하에서 신호가 끊겨도 정답이 사라지지 않게 될 때까지 다시 보낸다.
 async function insist(body) {
+  const { gameId } = game;
   for (let delay = 1500; ; delay = Math.min(delay * 1.5, 10000)) {
     try {
-      return await send('/api/play', { gameId: game.gameId, ...body });
+      return await send('/api/play', { gameId, ...body });
     } catch {
       await new Promise((done) => setTimeout(done, delay));
     }
@@ -46,12 +52,33 @@ async function insist(body) {
 }
 
 const link = {
-  solve: (id) => insist({ solved: id }),
+  comment: ({ at, ...comment }) => insist({ comment }),
+  hint: (post, used) => insist({ hint: { post, used } }),
   done: () => insist({ done: true }),
-  openControl: () => { location.href = '/control'; },
+  openControl: guest ? undefined : () => { location.href = '/control'; },
 };
 
 // ---------- 설치와 알림 ----------
+const user = {
+  role: guest ? 'guest' : 'star',
+  id: remembered('guest-id', () => crypto.randomUUID()),
+  name: remembered('guest-name', () => ''),
+  rename(name) {
+    user.name = name;
+    try { localStorage.setItem('guest-name', name); } catch { /* 저장 못 하면 다음에 다시 묻는다 */ }
+  },
+};
+
+function remembered(key, make) {
+  try {
+    const value = localStorage.getItem(key) ?? make();
+    localStorage.setItem(key, value);
+    return value;
+  } catch {
+    return make();
+  }
+}
+
 function deviceId() {
   try {
     let id = localStorage.getItem('device');
@@ -71,7 +98,7 @@ async function hello(subscription) {
   const response = await fetch('/api/device', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, installed, subscription: subscription ?? undefined }),
+    body: JSON.stringify({ id, installed, guest, subscription: subscription ?? undefined }),
   });
   if (!response.ok) throw new Error(`device ${response.status}`);
 }
@@ -129,7 +156,7 @@ function banner() {
 }
 
 // ---------- 시작 ----------
-const app = createApp(document.getElementById('app'), link, { banner });
+const app = createApp(document.getElementById('app'), link, { user, banner });
 
 async function sync() {
   clearTimeout(timer);
@@ -140,11 +167,17 @@ async function sync() {
     if (!game) document.getElementById('app').dataset.offline = '';
   }
   if (game) delete document.getElementById('app').dataset.offline;
-  timer = setTimeout(sync, game ? POLL[app.phase()] ?? 15000 : 4000);
+  const pause = game ? POLL[app.phase()] ?? (guest ? 10000 : 15000) : 4000;
+  timer = setTimeout(sync, Date.now() - touchedAt > IDLE ? Math.max(pause, 120000) : pause);
 }
 
 document.addEventListener('visibilitychange', sync);
 window.addEventListener('online', sync);
+window.addEventListener('pointerdown', () => {
+  const idle = Date.now() - touchedAt > IDLE;
+  touchedAt = Date.now();
+  if (idle) sync();
+});
 sync();
 
 if ('serviceWorker' in navigator) {

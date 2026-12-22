@@ -1,5 +1,5 @@
-// 이 휴대폰에만 남는 기록(댓글, 좋아요, 수첩). 저장소를 못 쓰는 환경에서도 화면은 동작한다.
-const empty = () => ({ comments: {}, bags: {}, hints: {}, likes: {}, digits: {}, caught: {}, storySeen: 0, dmSeen: false, codeTries: 0 });
+// 이 휴대폰에만 남는 기록(좋아요, 수첩, 아직 못 보낸 댓글). 저장소를 못 쓰는 환경에서도 화면은 동작한다.
+const empty = () => ({ drafts: [], bags: {}, likes: {}, digits: {}, storySeen: 0, dmSeen: false });
 
 export function openSave(gameId) {
   const key = `urabbit:${gameId}`;

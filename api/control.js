@@ -1,9 +1,9 @@
 // 조종 페이지 전용. CONTROL_KEY를 아는 사람만 쓸 수 있다.
 import { cleanConfig, COMMANDS, Conflict, newGame, notice, runCommand } from '../lib/game.js';
-import { holdUntilDue, loadSettled } from '../lib/due.js';
+import { holdUntilDue, loadSettled, updateGame } from '../lib/due.js';
 import { isHost, json, readJson } from '../lib/http.js';
 import { pushToAll } from '../lib/push.js';
-import { load, update } from '../lib/store.js';
+import { load } from '../lib/store.js';
 
 export async function GET(request) {
   if (!isHost(request)) return json({ error: 'unauthorized' }, 401);
@@ -11,7 +11,7 @@ export async function GET(request) {
   if (!new URL(request.url).searchParams.has('devices')) return json(game);
   const { devices } = await load('devices', { devices: {} });
   const list = Object.values(devices)
-    .map(({ subscription, seenAt, installed }) => ({ push: Boolean(subscription), seenAt, installed }))
+    .map(({ subscription, seenAt, installed, guest }) => ({ push: Boolean(subscription), seenAt, installed, guest }))
     .sort((a, b) => b.seenAt - a.seenAt);
   return json({ ...game, devices: list });
 }
@@ -22,7 +22,7 @@ export async function POST(request) {
   if (!body) return json({ error: 'bad request' }, 400);
 
   if (body.config && typeof body.config === 'object') {
-    return json(await update('game', newGame(), (g) => ({ ...g, config: { ...g.config, ...cleanConfig(body.config) } })));
+    return json(await updateGame((g) => ({ ...g, config: { ...g.config, ...cleanConfig(body.config) } })));
   }
   if (body.command === 'wait') return json(await holdUntilDue());
   if (!COMMANDS.includes(body.command)) return json({ error: 'bad command' }, 400);
@@ -35,7 +35,7 @@ export async function POST(request) {
       event = result.event;
       return result.game;
     };
-    game = body.command === 'ping' ? run(await load('game', newGame())) : await update('game', newGame(), run);
+    game = body.command === 'ping' ? run(await load('game', newGame())) : await updateGame(run);
   } catch (error) {
     if (error instanceof Conflict) return json({ error: error.message }, 409);
     throw error;

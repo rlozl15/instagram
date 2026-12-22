@@ -68,8 +68,7 @@ button:disabled { cursor: default; }
 @keyframes pop { 50% { scale: 1.25; } }
 .likes { font-weight: 700; font-size: 14px; }
 .caption { margin-top: 4px; white-space: pre-line; }
-.clue { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 10px; padding: 4px 14px 4px 10px; border-radius: 20px; background: #fff6d6; color: #6b4b00; font-size: 13px; font-weight: 600; }
-.clue .icon { width: 20px; height: 20px; }
+.clue { width: 44px; height: 40px; margin: 4px 0 0 -9px; font-size: 22px; line-height: 1; }
 .ask { width: 100%; min-height: 46px; margin-top: 12px; border-radius: 12px; background: var(--accent-ink); color: #fff; font-weight: 700; }
 .found { margin-top: 10px; color: var(--accent-ink); font-weight: 700; font-size: 14px; }
 .found:empty { display: none; }
@@ -140,6 +139,11 @@ button:disabled { cursor: default; }
 .user { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .avatar.me { background: #e6e6ea; color: #77777f; }
 .avatar.me .icon { width: 62%; height: 62%; fill: currentColor; stroke: none; }
+.rename { grid-column: 1 / -1; min-height: 40px; border-radius: 10px; background: #f0f0f4; font-size: 14px; font-weight: 700; }
+.naming { padding: 18px 18px 24px; }
+.naming input { width: 100%; height: 46px; margin-top: 10px; padding: 0 14px; border: 1px solid #c9c9d1; border-radius: 12px; font-size: 16px; }
+.naming .ask { margin-top: 0; }
+.wait { margin-top: 14px; color: var(--soft); font-size: 14px; }
 .follows { padding: 14px 16px; border-block: 1px solid var(--line); }
 .follows h2 { margin-bottom: 10px; font-size: 14px; }
 .empty { padding: 80px 20px; text-align: center; color: var(--soft); }

@@ -1,30 +1,32 @@
-// 친구가 보는 화면. 게임 상태는 link(서버 또는 미리보기)에서 받고, 댓글과 수첩은 휴대폰에 남긴다.
-import { CODE_HASH, DM, ENDING, isAnswer, isChat, POSTS, REPLIES, STORIES } from './content.js';
+// 피드 화면. 게임 상태와 댓글은 link(서버 또는 미리보기)에서 받고, 수첩과 좋아요는 휴대폰에 남긴다.
+// user.role이 star면 생일 주인공, guest면 함께 보는 친구다.
+import { CODE_HASH, DM, ENDING, POSTS, REPLIES, STORIES } from './content.js';
 import { h, icon } from './dom.js';
 import { current, phase } from './engine.js';
 import { FEED } from './feed.js';
 import { startFireworks } from './fireworks.js';
 import { draw, openSave } from './save.js';
+import { MAX_NAME, MAX_TEXT } from './talk.js';
 import { isPast, postTime } from './time.js';
 
 const RABBIT = 'urabbit';
 const AVATAR = 'icons/icon-192.png';
 const CLUES = Object.entries(POSTS).filter(([, post]) => post.key);
-// 게임이 얼마나 나아갔는지. 늘기만 한다.
-const progress = (s) => s.step + Object.keys(s.solvedAt).length + (s.doneAt ? 1 : 0);
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+const newId = () => crypto.randomUUID();
 
 async function sha256(text) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function createApp(root, link, { now = Date.now, banner } = {}) {
+export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   let game = null;
   let save = null;
   let view = 'home';
   let sheet = null; // {el, refresh}
-  let typing = null; // 토끼가 답글을 쓰고 있는 게시물
+  let typing = null; // 토끼가 답글을 쓰고 있는 곳 {post, to}
   const cards = new Map();
 
   // ---------- 틀 ----------
@@ -33,9 +35,16 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
   const nav = h('nav', { class: 'nav', 'aria-label': '메뉴' });
   root.append(screen, nav);
 
-  // 게임 안에서 친구를 나타내는 계정. 사진 대신 사람 모양 아이콘을 쓴다.
+  // 이 휴대폰을 쓰는 사람. 사진 대신 사람 모양 아이콘을 쓴다.
   const ME = null;
-  const me = () => game.config.name || '나';
+  const isStar = () => user.role === 'star';
+  const me = () => (isStar() ? game.config.name : user.name) || '나';
+  const isMine = (c) => (isStar() ? c.who === 'star' : c.who === 'guest' && c.by === user.id);
+  const nameOf = (c) => {
+    if (c.who === 'rabbit') return RABBIT;
+    if (isMine(c)) return me();
+    return c.who === 'star' ? game.config.name || '생일 주인공' : c.name;
+  };
   const avatar = (user, size = 'md') => user === RABBIT
     ? h('img', { class: `avatar ${size}`, src: AVATAR, alt: '' })
     : user === null ? h('span', { class: `avatar ${size} me` }, icon('person'))
@@ -153,40 +162,48 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
       h('header', {}, rabbitLink()),
       carousel(post.photos, '토끼'),
       h('div', { class: 'body' },
-        h('div', { class: 'acts' }, likeButton(id), h('button', { class: 'act', 'aria-label': '댓글', onclick: () => openComments(id) }, icon('comment'))),
+        h('div', { class: 'acts' }, likeButton(id), commentButton(id)),
         // 숨은 숫자라서 내가 눌러도 숫자는 바뀌지 않는다.
         h('p', { class: 'likes' }, `좋아요 ${post.likes}개`),
         h('p', { class: 'caption' }, h('strong', {}, RABBIT), ' ', post.caption.join('\n')),
-        post.key && h('button', { class: 'clue', onclick: openNotebook }, icon('key'), `${post.key.order} · 숫자 ${post.key.digits}개가 숨어 있음`),
+        post.key && h('button', { class: 'clue', 'aria-label': '열쇠 수첩 열기', onclick: openNotebook }, '🔑'),
         status, talk, time));
     const refresh = () => {
       const { solvedAt, arrivedAt, openedAt } = game.state;
-      const list = save.data.comments[id] ?? [];
       time.textContent = postTime(openedAt[id]);
       const guess = current(game.state) === id;
-      status.replaceChildren(guess
+      status.replaceChildren(guess && isStar()
         ? h('button', { class: 'ask', onclick: () => openComments(id) }, '여기가 어디인지 댓글로 맞혀 보기')
         : h('p', { class: 'found' }, arrivedAt[id] ? '찾았지만 도망감' : solvedAt[id] ? '맞혔다! 이제 잡으러 가자' : ''));
-      talk.replaceChildren(
-        ...list.slice(-2).map((c) => h('p', {}, h('strong', {}, c.who === 'me' ? me() : RABBIT), ' ', c.text)),
-        list.length > 2 ? h('button', { class: 'more', onclick: () => openComments(id) }, `댓글 ${list.length}개 모두 보기`) : '',
-      );
+      fillTalk(talk, id);
     };
     return { el, refresh };
   }
 
+  function fillTalk(talk, id) {
+    const list = commentsOn(id);
+    talk.replaceChildren(
+      ...list.slice(-2).map((c) => h('p', {}, h('strong', {}, nameOf(c)), ' ', c.text)),
+      list.length > 2 ? h('button', { class: 'more', onclick: () => openComments(id) }, `댓글 ${list.length}개 모두 보기`) : '',
+    );
+  }
+
+  const commentButton = (id) => h('button', { class: 'act', 'aria-label': '댓글', onclick: () => openComments(id) }, icon('comment'));
+
   function plainCard(post) {
+    const talk = h('div', { class: 'talk' });
     const likes = h('p', { class: 'likes' });
     const count = () => { likes.textContent = `좋아요 ${post.likes + (save.data.likes[post.user] ? 1 : 0)}개`; };
     const el = h('article', { class: 'post' },
       h('header', {}, avatar(post.user), h('strong', {}, post.user)),
       carousel(post.photos, post.user),
       h('div', { class: 'body' },
-        h('div', { class: 'acts' }, likeButton(post.user, count)),
+        h('div', { class: 'acts' }, likeButton(post.user, count), commentButton(post.user)),
         likes,
         h('p', { class: 'caption' }, h('strong', {}, post.user), ' ', post.caption),
+        talk,
         h('time', { class: 'when' }, post.date)));
-    return { el, refresh: count };
+    return { el, refresh: () => { count(); fillTalk(talk, post.user); } };
   }
 
   // ---------- 아래에서 올라오는 창 ----------
@@ -208,49 +225,75 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
   window.addEventListener('keydown', (event) => event.key === 'Escape' && closeSheet());
 
   // ---------- 댓글 ----------
-  function addComment(id, who, text) {
-    (save.data.comments[id] ??= []).push({ who, text, at: now() });
-    save.commit();
-  }
+  // 서버에 있는 댓글 뒤에 아직 보내는 중인 내 댓글을 붙인다. 토끼가 입력 중이면 그 답은 잠시 가린다.
+  const commentsOn = (id) => [
+    ...game.comments.filter((c) => c.post === id && !(typing && c.to === typing.to)),
+    ...save.data.drafts.filter((d) => d.post === id && !game.comments.some((c) => c.id === d.id)),
+  ];
 
-  async function rabbitSays(id, lines, delay = 1100) {
-    for (const line of lines) {
-      typing = id;
-      render();
-      await wait(delay);
-      typing = null;
-      addComment(id, 'rabbit', line);
-      render();
-    }
-  }
-
-  const say = (kind) => draw(save.data.bags, kind, REPLIES[kind]);
-
-  async function comment(id, text) {
-    addComment(id, 'me', text);
+  // 토끼가 잠깐 뜸을 들인 뒤 답하는 것처럼 보여 준다.
+  async function withTyping(post, to, request) {
+    typing = { post, to };
     render();
-    const guessing = current(game.state) === id;
-    if (guessing && isAnswer(id, text)) {
-      const sent = link.solve(id);
-      await rabbitSays(id, [say('right')]);
-      apply(await sent);
-      return;
-    }
-    await rabbitSays(id, [say(guessing && !isChat(text) ? 'wrong' : 'chat')]);
+    const [next] = await Promise.all([request, wait(1100)]);
+    typing = null;
+    apply(next);
+    render();
   }
 
-  async function hint(id) {
-    const used = save.data.hints[id] ?? 0;
-    const lines = POSTS[id].hints;
-    if (used >= lines.length) return;
-    save.data.hints[id] = used + 1;
+  async function deliver(draft) {
+    const answered = isStar() && draft.post in POSTS;
+    const sent = link.comment(draft).then((next) => {
+      save.data.drafts = save.data.drafts.filter((d) => d.id !== draft.id);
+      save.commit();
+      return next;
+    });
+    if (answered) return withTyping(draft.post, draft.id, sent);
+    render();
+    apply(await sent);
+    return render();
+  }
+
+  function comment(post, text) {
+    const draft = { id: newId(), post, who: user.role, text, at: now(), ...(isStar() ? {} : { by: user.id, name: user.name }) };
+    save.data.drafts.push(draft);
     save.commit();
-    await rabbitSays(id, [say('hint'), lines[used]], 800);
+    deliver(draft);
+  }
+
+  const hintsUsed = (post) => game.hints[post] ?? 0;
+  const hint = (post) => withTyping(post, `hint:${post}:${hintsUsed(post)}`, link.hint(post, hintsUsed(post)));
+
+  // 함께 보는 친구는 댓글을 처음 남길 때 이름을 정한다.
+  function askName(after) {
+    const input = h('input', { type: 'text', id: 'my-name', maxlength: String(MAX_NAME), autocomplete: 'off', enterkeyhint: 'done' });
+    input.value = user.name ?? '';
+    const note = h('p', { class: 'note', role: 'alert' });
+    openSheet('이름 정하기', h('form', {
+      class: 'naming',
+      onsubmit: (event) => {
+        event.preventDefault();
+        const name = input.value.trim();
+        if (!name) return;
+        if (name.toLowerCase().replace(/\s/g, '') === RABBIT) {
+          note.textContent = '그건 토끼 이름이에요.';
+          return;
+        }
+        user.rename(name);
+        closeSheet();
+        render();
+        after?.();
+      },
+    }, h('label', { for: 'my-name' }, '댓글에 보일 이름을 적어 주세요.'), input, note, h('button', { class: 'ask', type: 'submit' }, '정하기')));
+    input.focus();
   }
 
   function openComments(id) {
+    if (!isStar() && !user.name) return askName(() => openComments(id));
+    const rabbitPost = POSTS[id];
+    const plain = FEED.find((p) => p.user === id);
     const list = h('div', { class: 'comments', 'aria-live': 'polite' });
-    const input = h('input', { type: 'text', placeholder: '댓글 달기', 'aria-label': '댓글', maxlength: '80', autocomplete: 'off', enterkeyhint: 'send' });
+    const input = h('input', { type: 'text', placeholder: isStar() ? '댓글 달기' : '댓글 달기 (주인공도 봐요)', 'aria-label': '댓글', maxlength: String(MAX_TEXT), autocomplete: 'off', enterkeyhint: 'send' });
     const send = h('button', { type: 'submit' }, '게시');
     const hintButton = h('button', { type: 'button', class: 'hint', onclick: () => hint(id) });
     const form = h('form', {
@@ -264,25 +307,29 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
       },
     }, input, send);
     let shown = -1;
-    const line = (who, text, at) => h('div', { class: 'line' }, avatar(who === 'me' ? ME : RABBIT, 'sm'),
-      h('div', {}, h('p', {}, h('strong', {}, who === 'me' ? me() : RABBIT), ' ', text), at && h('time', {}, postTime(at))));
+    const line = (face, name, text, at) => h('div', { class: 'line' }, avatar(face, 'sm'),
+      h('div', {}, h('p', {}, h('strong', {}, name), ' ', text), at && h('time', {}, at)));
     openSheet('댓글', h('div', { class: 'talkbox' }, list, hintButton, form), () => {
-      const items = save.data.comments[id] ?? [];
-      const guessing = current(game.state) === id;
-      const left = POSTS[id].hints.length - (save.data.hints[id] ?? 0);
+      const items = commentsOn(id);
+      const busy = typing?.post === id;
+      const guessing = isStar() && current(game.state) === id;
+      const left = (rabbitPost?.hints.length ?? 0) - hintsUsed(id);
+      const atEnd = shown < 0 || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
       list.replaceChildren(
-        line('rabbit', POSTS[id].caption.join('\n'), game.state.openedAt[id]),
-        ...items.map((c) => line(c.who, c.text, c.at)),
-        typing === id ? h('p', { class: 'typing' }, `${RABBIT}님이 입력 중`) : '',
+        rabbitPost ? line(RABBIT, RABBIT, rabbitPost.caption.join('\n'), postTime(game.state.openedAt[id])) : line(id, id, plain.caption, plain.date),
+        ...items.map((c) => line(isMine(c) ? ME : nameOf(c), nameOf(c), c.text, postTime(c.at))),
+        busy ? h('p', { class: 'typing' }, `${RABBIT}님이 입력 중`) : '',
       );
       hintButton.hidden = !guessing;
       hintButton.disabled = Boolean(typing) || left === 0;
       hintButton.textContent = left > 0 ? `힌트 보기 (${left}번 남음)` : '힌트를 다 썼음';
       send.disabled = Boolean(typing);
-      if (items.length !== shown || typing) list.scrollTop = list.scrollHeight;
+      // 위쪽 댓글을 읽는 중에 다른 친구 댓글이 와도 화면을 끌어내리지 않는다.
+      if (busy || (items.length !== shown && (atEnd || isMine(items.at(-1))))) list.scrollTop = list.scrollHeight;
       shown = items.length;
     }, 'tall');
     if (matchMedia('(hover: hover)').matches) input.focus();
+    return undefined;
   }
 
   // ---------- 스토리 ----------
@@ -374,7 +421,8 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
   function renderMe() {
     screen.replaceChildren(
       h('header', { class: 'top', 'data-view': 'me' }, h('h1', {}, me())),
-      h('section', { class: 'profile' }, avatar(ME, 'xl'), counts([['게시물', 0], ['팔로워', 1], ['팔로잉', 1]])),
+      h('section', { class: 'profile' }, avatar(ME, 'xl'), counts([['게시물', 0], ['팔로워', 1], ['팔로잉', 1]]),
+        !isStar() && h('button', { class: 'rename', onclick: () => askName() }, user.name ? '이름 바꾸기' : '이름 정하기')),
       h('section', { class: 'follows' }, h('h2', {}, '팔로잉'), rabbitLink()),
       h('p', { class: 'empty' }, '아직 올린 게시물이 없어요'),
     );
@@ -397,7 +445,7 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
     screen.replaceChildren(
       h('header', { class: 'top', 'data-view': 'dm' }, avatar(RABBIT, 'sm'), h('h1', {}, RABBIT)),
       open
-        ? h('section', { class: 'dm' }, lines.map((line) => h('p', { class: 'bubble' }, line)), state.doneAt ? h('button', { class: 'ask', onclick: showEnding }, '토끼의 편지 다시 보기') : lock())
+        ? h('section', { class: 'dm' }, lines.map((line) => h('p', { class: 'bubble' }, line)), state.doneAt ? h('button', { class: 'ask', onclick: showEnding }, '토끼의 편지 다시 보기') : isStar() ? lock() : h('p', { class: 'wait' }, '비밀번호는 생일 주인공만 누를 수 있어요.'))
         : h('p', { class: 'empty' }, '메시지 없음'),
     );
   }
@@ -427,7 +475,7 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
     checking = false;
     code = '';
     if (!right) {
-      codeNote = say('code');
+      codeNote = draw(save.data.bags, 'code', REPLIES.code);
       save.commit();
       renderDm();
       return;
@@ -470,20 +518,12 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
   }
 
   // ---------- 상태 받기 ----------
-  // 도착한 곳에는 토끼가 도망치며 한마디 남긴다.
-  function leaveWords() {
-    for (const id of game.state.feed) {
-      if (!game.state.arrivedAt[id] || save.data.caught[id] || id === 'lk') continue;
-      save.data.caught[id] = true;
-      addComment(id, 'rabbit', say('caught'));
-    }
-  }
-
   function apply(next) {
     if (!next) return;
     const fresh = !game || next.gameId !== game.gameId;
-    if (!fresh && progress(next.state) < progress(game.state)) return; // 늦게 도착한 옛 답
+    if (!fresh && next.rev <= game.rev) return; // 이미 가진 것이거나 늦게 도착한 옛 답
     const before = fresh ? [] : game.state.feed;
+    const doneBefore = !fresh && game.state.doneAt;
     const storyBefore = game?.state.story?.at;
     const dmBefore = !fresh && game.state.arrivedAt.lk;
     game = next;
@@ -492,11 +532,15 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
       cards.clear();
       feedEl.replaceChildren();
     }
-    leaveWords();
     const opened = game.state.feed.filter((id) => !before.includes(id));
     render();
-    if (fresh) return;
-    if (game.state.arrivedAt.lk && !dmBefore) announce('새 메시지', () => go('dm'));
+    if (fresh) {
+      // 지난번에 신호가 끊겨 못 보낸 댓글을 마저 보낸다.
+      for (const draft of [...save.data.drafts]) deliver(draft);
+      return;
+    }
+    if (!isStar() && game.state.doneAt && !doneBefore) announce('토끼의 편지', showEnding);
+    else if (game.state.arrivedAt.lk && !dmBefore) announce('새 메시지', () => go('dm'));
     else if (opened.length > 0) announce('새 게시물', () => go('home'));
     else if (game.state.story && game.state.story.at !== storyBefore) announce('새 스토리', openStory);
   }

@@ -14,7 +14,12 @@ const { isPushEndpoint } = await import('../lib/push.js');
 
 const request = (body, headers = {}) => new Request('http://localhost/api?devices=1', body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
 const host = (body) => (body ? control.POST(request(body, { 'x-control-key': 'test-key' })) : control.GET(request(null, { 'x-control-key': 'test-key' })));
-const read = async () => (await state.GET()).json();
+const read = async () => (await state.GET(request())).json();
+let count = 0;
+const write = (post, text, more = {}) => ({ id: `comment-${(count += 1)}`, post, who: 'star', text, ...more });
+const guest = { who: 'guest', by: 'guest-0001', name: '친구' };
+const answers = { b2: '더현대', b1: '지하 1층', f4: '4층', f5: '치이카와', v: '빌리지', f6: '6층', f1: '1층', lk: '사물함' };
+const say = async (comment) => play.POST(request({ gameId: (await read()).gameId, comment }));
 const next = async () => host({ command: 'next', step: (await read()).state.step });
 
 test('열쇠가 없거나 틀리면 조종할 수 없다', async () => {
@@ -27,7 +32,7 @@ test('처음부터 끝까지: 조종 버튼으로 글이 올라오고 사물함 
   await host({ config: { locker: '27', villageAt: '99:99', minutes: 0 } });
   let game = await read();
   assert.equal(game.config.locker, '');
-  assert.equal((await play.POST(request({ gameId: game.gameId, solved: 'b2' }))).status, 200);
+  assert.equal((await say(write('b2', '더현대'))).status, 200);
   assert.deepEqual((await read()).state.solvedAt, {});
 
   assert.equal((await next()).status, 200);
@@ -38,7 +43,7 @@ test('처음부터 끝까지: 조종 버튼으로 글이 올라오고 사물함 
     game = await read();
     const cur = game.state.feed.find((id) => !game.state.solvedAt[id]);
     assert.equal(game.config.locker, '');
-    if (cur) await play.POST(request({ gameId: game.gameId, solved: cur }));
+    if (cur) await say(write(cur, answers[cur]));
     assert.equal((await next()).status, 200);
     game = await read();
   }
@@ -51,7 +56,7 @@ test('처음부터 끝까지: 조종 버튼으로 글이 올라오고 사물함 
   game = await read();
   assert.equal(game.gameId, 2);
   assert.equal(game.state.started, false);
-  assert.equal((await play.POST(request({ gameId: 1, solved: 'b2' }))).status, 409, '지난 게임의 답은 받지 않는다');
+  assert.equal((await play.POST(request({ gameId: 1, comment: write('b2', '더현대') }))).status, 409, '지난 게임의 답은 받지 않는다');
 });
 
 test('알림 주소는 알려진 알림 서버만 받는다', async () => {
@@ -78,4 +83,65 @@ test('점심 뒤 예약된 글은 여러 곳에서 동시에 읽어도 한 번�
   await read();
   const after = (await load('game')).state;
   assert.deepEqual([after.feed.length, after.step, after.pending], [3, 4, null]);
+});
+
+test('다른 친구의 댓글은 모두에게 보이지만 토끼도 게임도 반응하지 않는다', async () => {
+  await host({ command: 'reset' });
+  await next();
+  await say(write('b2', '더현대지?', guest));
+  let game = await read();
+  assert.deepEqual(game.comments.map((c) => [c.who, c.name, c.text]), [['guest', '친구', '더현대지?']]);
+  assert.deepEqual(game.state.solvedAt, {});
+
+  await say(write('b2', '음 화장실?'));
+  game = await read();
+  assert.deepEqual(game.comments.map((c) => c.who), ['guest', 'star', 'rabbit']);
+  assert.deepEqual(game.state.solvedAt, {});
+
+  await say(write('b2', '더현대!'));
+  game = await read();
+  assert.ok(game.state.solvedAt.b2);
+  assert.equal(game.comments.at(-1).who, 'rabbit');
+  assert.equal('bags' in game, false);
+});
+
+test('일반 게시물에도 댓글이 달리고 토끼는 답하지 않는다. 아직 안 올라온 글에는 달 수 없다', async () => {
+  await host({ command: 'reset' });
+  await say(write('lp.side_b', '분위기 좋다'));
+  await say(write('f1', '폭포'));
+  await say(write('없는글', '안녕', guest));
+  assert.deepEqual((await read()).comments.map((c) => [c.post, c.who]), [['lp.side_b', 'star']]);
+  assert.equal((await say(write('lp.side_b', '이름 없음', { who: 'guest', by: 'guest-0001' }))).status, 400);
+  assert.equal((await say(write('lp.side_b', '토끼인 척', { who: 'rabbit' }))).status, 400);
+});
+
+test('같은 댓글과 힌트가 두 번 와도 한 번만 남는다', async () => {
+  await host({ command: 'reset' });
+  await next();
+  const comment = write('b2', '안녕');
+  await say(comment);
+  await say(comment);
+  const { gameId, comments } = await read();
+  assert.equal(comments.length, 2);
+  const hint = { gameId, hint: { post: 'b2', used: 0 } };
+  await play.POST(request(hint));
+  await play.POST(request(hint));
+  const game = await read();
+  assert.deepEqual([game.hints.b2, game.comments.length], [1, 4]);
+});
+
+test('바뀐 것이 없으면 짧게 답한다', async () => {
+  const { gameId, rev } = await read();
+  const ask = () => state.GET(new Request(`http://localhost/api/state?have=${gameId}.${rev}`)).then((r) => r.json());
+  assert.deepEqual(await ask(), { same: true });
+  await say(write('lp.side_b', '하나 더', guest));
+  assert.equal((await ask()).rev, rev + 1);
+});
+
+test('여러 명이 동시에 댓글을 남겨도 사라지지 않는다', async () => {
+  await host({ command: 'reset' });
+  const { gameId } = await read();
+  const all = Array.from({ length: 12 }, (_, i) => play.POST(request({ gameId, comment: write('lp.side_b', `댓글 ${i}`, { ...guest, by: `guest-00${10 + i}` }) })));
+  await Promise.all(all);
+  assert.equal((await read()).comments.length, 12);
 });

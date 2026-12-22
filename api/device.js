@@ -3,13 +3,13 @@ import { json, readJson } from '../lib/http.js';
 import { isPushEndpoint } from '../lib/push.js';
 import { update } from '../lib/store.js';
 
-const MAX_DEVICES = 10;
+const MAX_DEVICES = 20;
 
 export async function POST(request) {
   const body = await readJson(request);
   if (!body || !/^[a-z0-9-]{8,40}$/i.test(body.id ?? '')) return json({ error: 'bad request' }, 400);
 
-  const device = { seenAt: Date.now(), installed: body.installed === true };
+  const device = { seenAt: Date.now(), installed: body.installed === true, guest: body.guest === true };
   if (body.subscription) {
     const { endpoint, keys } = body.subscription;
     if (!isPushEndpoint(endpoint) || typeof keys?.p256dh !== 'string' || typeof keys?.auth !== 'string') {
