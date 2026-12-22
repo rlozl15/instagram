@@ -42,6 +42,7 @@ npm run preview  # 서버 없이 흐름만 보는 버전을 dist-preview/에 만
 | `public/js/feed.js` | 미리 깔아 둔 다른 계정의 12월 게시물 |
 | `public/js/engine.js` | 게시물 순서 규칙 |
 | `public/js/app.js` | 친구 화면 |
+| `public/js/fireworks.js` | 엔딩 불꽃놀이 |
 | `public/js/main.js` | 서버 연결, 설치 안내, 알림 받기 |
 | `public/js/control.js` | 조종 페이지 |
 | `api/`, `lib/` | Vercel 서버 함수, 저장, 알림 |

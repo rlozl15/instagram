@@ -156,16 +156,18 @@ button:disabled { cursor: default; }
 .pad button { height: 54px; border-radius: 14px; background: #fff; font-size: 22px; font-weight: 600; display: grid; place-items: center; }
 .pad button:active { background: #ffe3cf; }
 
-.ending { position: fixed; inset: 0; z-index: 50; overflow: hidden auto; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: 18px; padding: 32px 20px calc(32px + var(--bottom)); background: #ffd84d; }
-.ending > :not(.confetti) { position: relative; }
-.ending > .avatar { border: 4px solid #fff; }
-.letters { width: 100%; max-width: 360px; display: grid; gap: 8px; justify-items: center; }
-.ending .bubble { background: #fff; animation: arrive .4s ease-out; }
-.ending .big { font-size: 26px; font-weight: 800; padding: 14px 26px; background: var(--accent-ink); color: #fff; }
-.ending .ask { max-width: 240px; }
-.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-.confetti i { position: absolute; top: -20px; left: var(--x); width: 9px; height: 15px; border-radius: 2px; background: var(--c); animation: fall 4.5s var(--d) linear infinite; }
-@keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+.ending { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: linear-gradient(#0d1033, #2a1b52 60%, #6b3460); }
+.sky { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.letters { position: relative; flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; outline: none; display: flex; flex-direction: column; align-items: center; gap: 12px; padding-inline: 20px; -webkit-mask-image: linear-gradient(transparent, #000 22%); mask-image: linear-gradient(transparent, #000 22%); }
+/* 첫 문구와 마지막 문구도 가운데까지 올 수 있게 위아래를 비운다. */
+.letters::before, .letters::after { content: ''; flex: none; height: 50%; }
+.letters > * { flex: none; }
+.letters > .avatar { border: 4px solid #fff; }
+.letters .bubble { background: #fff; animation: letter .5s ease-out; }
+.letters .big { font-size: 26px; font-weight: 800; padding: 14px 26px; background: var(--accent-ink); color: #fff; text-align: center; }
+.foot { position: relative; height: calc(76px + var(--bottom)); padding: 8px 20px 0; display: grid; justify-items: center; align-content: start; }
+.foot .ask { max-width: 240px; }
+@keyframes letter { from { opacity: 0; translate: 0 28px; } }
 
 .guide { padding: 16px 18px 24px; overflow-y: auto; }
 .guide ol { margin: 12px 0; padding-left: 22px; }

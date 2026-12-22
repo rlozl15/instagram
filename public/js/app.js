@@ -3,6 +3,7 @@ import { CODE_HASH, DM, ENDING, isAnswer, isChat, POSTS, REPLIES, STORIES } from
 import { h, icon } from './dom.js';
 import { current, phase } from './engine.js';
 import { FEED } from './feed.js';
+import { startFireworks } from './fireworks.js';
 import { draw, openSave } from './save.js';
 import { isPast, postTime } from './time.js';
 
@@ -435,20 +436,36 @@ export function createApp(root, link, { now = Date.now, banner } = {}) {
     apply(await link.done());
   }
 
+  // 새 문구는 화면 가운데에 나타나고 지난 문구는 위로 올라간다. 손으로 끌면 다시 볼 수 있다.
   async function showEnding() {
-    const list = h('div', { class: 'letters', 'aria-live': 'polite' });
-    const shut = h('button', { class: 'ask', hidden: true, onclick: () => { el.remove(); render(); } }, '닫기');
-    const el = h('div', { class: 'ending', role: 'dialog', 'aria-label': '토끼의 편지' },
-      h('div', { class: 'confetti', 'aria-hidden': 'true' }, Array.from({ length: 28 }, (_, i) => h('i', { style: `--x:${(i * 37) % 100}%;--d:${(i % 9) * 0.35}s;--c:${['#ff7a1a', '#f7b500', '#ff8fa3', '#7ac6a0'][i % 4]}` }))),
-      avatar(RABBIT, 'xl'), list, shut);
+    const list = h('div', { class: 'letters', 'aria-live': 'polite', tabindex: '0', 'aria-label': '토끼의 편지' }, avatar(RABBIT, 'xl'));
+    const shut = h('button', { class: 'ask', onclick: () => { el.remove(); render(); } }, '닫기');
+    const foot = h('div', { class: 'foot' }, shut);
+    const sky = h('canvas', { class: 'sky', 'aria-hidden': 'true' });
+    const el = h('div', { class: 'ending', role: 'dialog', 'aria-label': '토끼의 편지' }, sky, list, foot);
+    shut.hidden = true;
     root.append(el);
+    const show = startFireworks(sky);
+
+    let current = list.firstChild;
+    const middle = () => current.offsetTop + current.offsetHeight / 2 - list.clientHeight / 2;
+    list.scrollTop = middle();
     for (const line of ENDING) {
-      await wait(1300);
+      await wait(1700);
       if (!el.isConnected) return;
-      const text = line === '생일 축하함' && game.config.name ? `${game.config.name} 생일 축하함` : line;
-      list.append(h('p', { class: `bubble ${line === '생일 축하함' ? 'big' : ''}` }, text));
+      const birthday = line === '생일 축하함';
+      // 지난 문구를 끌어내려 읽고 있으면 억지로 내려보내지 않는다.
+      const reading = list.scrollTop < middle() - 80;
+      current = h('p', { class: `bubble ${birthday ? 'big' : ''}` }, birthday && game.config.name ? `${game.config.name} 생일 축하함` : line);
+      list.append(current);
+      if (!reading) list.scrollTo({ top: middle(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      if (birthday) {
+        show.celebrate();
+        await wait(1800);
+      }
     }
-    await wait(900);
+    await wait(1200);
+    show.calm();
     shut.hidden = false;
   }
 

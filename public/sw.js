@@ -1,6 +1,6 @@
 const CACHE = 'urabbit-v1';
 const PHOTOS = ['b2-1', 'b2-2', 'b2-3', 'b1-1', 'b1-2', 'b1-3', 'f4-1', 'f4-2', 'f5-1', 'f5-2', 'v-1', 'v-2', 'v-3', 'f6-1', 'f6-2', 'f1-1', 'f1-2', 'lk-1', 'lk-2', 'pizza-1', 'star-1', 'star-2', 'cat-1', 'cat-2', 'record-1', 'neon-1', 'bird-1', 'garden-1', 'sunset-1'];
-const SHELL = ['/', '/style.css', ...['main', 'app', 'content', 'dom', 'engine', 'feed', 'save', 'time'].map((name) => `/js/${name}.js`), '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const SHELL = ['/', '/style.css', ...['main', 'app', 'content', 'dom', 'engine', 'feed', 'fireworks', 'save', 'time'].map((name) => `/js/${name}.js`), '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
