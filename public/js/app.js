@@ -158,11 +158,11 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       h('header', {}, personLink('rabbit')),
       carousel(post.photos, '토끼'),
       h('div', { class: 'body' },
-        h('div', { class: 'acts' }, likeButton(id), commentButton(id)),
+        h('div', { class: 'acts' }, likeButton(id), commentButton(id),
+          post.key && h('button', { class: 'act clue', 'aria-label': '열쇠 수첩 열기', onclick: openNotebook }, '🔑')),
         // 숨은 숫자라서 내가 눌러도 숫자는 바뀌지 않는다.
         h('p', { class: 'likes' }, `좋아요 ${post.likes}개`),
         h('p', { class: 'caption' }, h('strong', {}, RABBIT), ' ', post.caption.join('\n')),
-        post.key && h('button', { class: 'clue', 'aria-label': '열쇠 수첩 열기', onclick: openNotebook }, '🔑'),
         talk, time));
     const refresh = () => {
       time.textContent = when(game.state.openedAt[id]);
