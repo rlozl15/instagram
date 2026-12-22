@@ -94,6 +94,12 @@ async function hello(subscription) {
   if (!response.ok) throw new Error(`device ${response.status}`);
 }
 
+async function register() {
+  const registration = await navigator.serviceWorker.ready;
+  const key = Uint8Array.from(atob(pushKey.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+}
+
 async function subscribe() {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
@@ -102,10 +108,7 @@ async function subscribe() {
     return;
   }
   try {
-    const registration = await navigator.serviceWorker.ready;
-    const key = Uint8Array.from(atob(pushKey.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-    const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    await hello(subscription.toJSON());
+    await hello((await register()).toJSON());
     notice = '';
     dismissed = true;
   } catch {
@@ -181,6 +184,9 @@ function banner() {
   if (pushable && pushKey && Notification.permission === 'default') {
     return h('aside', { class: 'banner' }, h('p', {}, '새 게시물이 올라오면 바로 알려 드릴게요.'), h('button', { class: 'ask', onclick: subscribe }, '알림 받기'));
   }
+  if (pushable && Notification.permission === 'denied') {
+    return h('aside', { class: 'banner' }, h('p', {}, '알림이 꺼져 있어요. 휴대폰 설정에서 토끼스타그램 알림을 켜 주세요.'));
+  }
   return null;
 }
 
@@ -213,13 +219,18 @@ window.addEventListener('pointerdown', () => {
   touchedAt = Date.now();
   if (idle) sync();
 });
-sync();
+const opened = sync();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (event) => event.data === 'sync' && sync());
   navigator.serviceWorker.register('/sw.js')
     .then(() => navigator.serviceWorker.ready)
     .then((registration) => (pushable ? registration.pushManager.getSubscription() : null))
-    .then((subscription) => hello(subscription?.toJSON()))
+    .then(async (subscription) => {
+      await hello(subscription?.toJSON());
+      // 허용은 했는데 등록이 빠진 휴대폰은 앱을 열 때 다시 등록한다.
+      await opened;
+      if (!subscription && installed && pushable && pushKey && Notification.permission === 'granted') await hello((await register()).toJSON());
+    })
     .catch(() => {}); // 알림 준비가 안 돼도 게임은 할 수 있다.
 }

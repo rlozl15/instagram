@@ -44,7 +44,7 @@ self.addEventListener('push', (event) => {
   const message = event.data?.json() ?? { title: 'urabbit', body: '새 게시물 올림' };
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(message.title, { body: message.body, icon: '/icons/icon-192.png', tag: 'tokki', data: message.url }),
+      self.registration.showNotification(message.title, { body: message.body, icon: '/icons/icon-192.png', tag: 'tokki', renotify: true, data: message.url }),
       self.clients.matchAll({ type: 'window' }).then((all) => all.forEach((client) => client.postMessage('sync'))),
     ]),
   );
