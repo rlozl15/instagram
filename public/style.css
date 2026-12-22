@@ -192,5 +192,3 @@ button:disabled { cursor: default; }
 
 #splash { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #fff; }
 #splash.out { opacity: 0; transition: opacity .3s; }
-#splash p { position: absolute; bottom: calc(40px + var(--bottom)); font-size: 13px; color: var(--soft); text-align: center; }
-#splash b { display: block; font-size: 18px; letter-spacing: -.02em; color: var(--accent-ink); }
