@@ -235,7 +235,10 @@ window.addEventListener('pointerdown', () => {
 const opened = sync();
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.addEventListener('message', (event) => event.data === 'sync' && sync());
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data === 'sync') sync();
+    if (event.data === 'app?') event.ports[0].postMessage(installed);
+  });
   navigator.serviceWorker.register('/sw.js')
     .then(() => navigator.serviceWorker.ready)
     .then((registration) => {

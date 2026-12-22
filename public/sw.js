@@ -60,12 +60,22 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// 브라우저 탭 말고 설치한 앱으로 열린 화면인지 물어본다. 잠든 화면은 답하지 않는다.
+const isApp = (client) => new Promise((done) => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = ({ data }) => done(data === true);
+  setTimeout(() => done(false), 300);
+  client.postMessage('app?', [port2]);
+});
+
+async function openApp(url) {
+  const all = await self.clients.matchAll({ type: 'window' });
+  const answers = await Promise.all(all.map(isApp));
+  const open = all[answers.indexOf(true)];
+  return open ? open.focus() : self.clients.openWindow(url);
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window' }).then((all) => {
-      const open = all.find((client) => !new URL(client.url).pathname.startsWith('/control'));
-      return open ? open.focus() : self.clients.openWindow(event.notification.data ?? '/');
-    }),
-  );
+  event.waitUntil(openApp(event.notification.data ?? '/'));
 });
