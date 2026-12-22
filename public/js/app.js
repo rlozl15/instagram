@@ -150,7 +150,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
 
   function rabbitCard(id) {
     const post = POSTS[id];
-    const status = h('div', { class: 'status' });
+    const status = h('p', { class: 'found' });
     const talk = h('div', { class: 'talk' });
     const time = h('time', { class: 'when' });
     const el = h('article', { class: 'post rabbit', id: `post-${id}` },
@@ -166,10 +166,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     const refresh = () => {
       const { solvedAt, arrivedAt, openedAt } = game.state;
       time.textContent = postTime(openedAt[id]);
-      const guess = current(game.state) === id;
-      status.replaceChildren(guess && isStar()
-        ? h('button', { class: 'ask', onclick: () => openComments(id) }, '여기가 어디인지 댓글로 맞혀 보기')
-        : h('p', { class: 'found' }, arrivedAt[id] ? '맞혔지만 토끼가 도망갔어요' : solvedAt[id] ? '정답이에요! 이제 토끼를 잡으러 가요' : ''));
+      status.textContent = arrivedAt[id] ? '맞혔지만 토끼가 도망갔어요' : solvedAt[id] ? '정답이에요! 이제 토끼를 잡으러 가요' : '';
       fillTalk(talk, id);
     };
     return { el, refresh };
