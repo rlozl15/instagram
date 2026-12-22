@@ -214,7 +214,7 @@ const bar = host && createBar(document.getElementById('host'), {
 // 첫 화면이 준비되면 로고 화면을 걷는다. 너무 짧게 번쩍이지 않게 잠깐은 보여 준다.
 const splash = document.getElementById('splash');
 function reveal() {
-  if (splash.dataset.done) return;
+  if (!splash || splash.dataset.done) return;
   splash.dataset.done = '1';
   const stay = Math.max(0, 900 - performance.now());
   setTimeout(() => splash.classList.add('out'), stay);
