@@ -211,6 +211,16 @@ const bar = host && createBar(document.getElementById('host'), {
   sync: () => sync(),
 });
 
+// 첫 화면이 준비되면 로고 화면을 걷는다. 너무 짧게 번쩍이지 않게 잠깐은 보여 준다.
+const splash = document.getElementById('splash');
+function reveal() {
+  if (splash.dataset.done) return;
+  splash.dataset.done = '1';
+  const stay = Math.max(0, 900 - performance.now());
+  setTimeout(() => splash.classList.add('out'), stay);
+  setTimeout(() => splash.remove(), stay + 300);
+}
+
 async function sync() {
   clearTimeout(timer);
   if (document.hidden) return;
@@ -221,6 +231,7 @@ async function sync() {
     if (!game) document.getElementById('app').dataset.offline = '';
   }
   if (game) delete document.getElementById('app').dataset.offline;
+  reveal();
   const pause = game ? POLL[app.phase()] ?? (role === 'star' ? 15000 : 8000) : 4000;
   timer = setTimeout(sync, Date.now() - touchedAt > IDLE ? Math.max(pause, 120000) : pause);
 }

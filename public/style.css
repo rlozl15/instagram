@@ -189,3 +189,8 @@ button:disabled { cursor: default; }
 #host .go:disabled { background: #55555e; color: #ddd; }
 #host a { display: grid; place-items: center; width: 60px; border-radius: 10px; background: #3a3a42; color: #fff; font-size: 14px; text-decoration: none; }
 :root:has(#host) .nav { padding-bottom: 0; }
+
+#splash { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #fff; }
+#splash.out { opacity: 0; transition: opacity .3s; }
+#splash p { position: absolute; bottom: calc(40px + var(--bottom)); font-size: 13px; color: var(--soft); text-align: center; }
+#splash b { display: block; font-size: 18px; letter-spacing: -.02em; color: var(--accent-ink); }
