@@ -2,7 +2,7 @@
 // user.role: star는 생일 주인공, guest는 친구, host는 나
 import { CODE_HASH, DM, ENDING, POSTS, REPLIES, STORIES } from './content.js';
 import { h, icon } from './dom.js';
-import { current, phase } from './engine.js';
+import { current } from './engine.js';
 import { FEED } from './feed.js';
 import { startFireworks } from './fireworks.js';
 import { draw, openSave } from './save.js';
@@ -573,5 +573,5 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     sheet?.refresh?.();
   }, 30000);
 
-  return { apply, render, openSheet, closeSheet, phase: () => (game ? phase(game.state) : null) };
+  return { apply, render, openSheet, closeSheet };
 }

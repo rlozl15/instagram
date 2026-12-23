@@ -4,6 +4,9 @@ import { current, phase, press } from './engine.js';
 export const NAMES = { b2: '지하 2층 입구', b1: '지하 1층 태국 음식', f4: '4층 핫도그', f5: '치이카와', v: '크리스마스 빌리지', f6: '6층 책', f1: '1층 폭포', lk: '지하 1층 사물함' };
 export const clock = (at) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit' }).format(at);
 
+// 연달아 눌러 두 단계가 한꺼번에 넘어가지 않게, 진행한 뒤 버튼을 잠그는 시간
+export const REST = 3000;
+
 let key = '';
 try { key = localStorage.getItem('control-key') ?? ''; } catch { /* 저장 못 하면 매번 입력한다 */ }
 
