@@ -1,6 +1,6 @@
 // 피드 화면. 게임 상태와 댓글은 link(서버 또는 미리보기)에서 받고, 수첩은 휴대폰에 남긴다.
 // user.role: star는 생일 주인공, guest는 친구, host는 나
-import { CODE_HASH, DM, ENDING, POSTS, REPLIES, STORIES } from './content.js';
+import { CODE_HASH, CODE_OPEN, CODE_RIGHT, CODE_WRONG, DM, ENDING, POSTS, REPLIES, STORIES } from './content.js';
 import { h, icon } from './dom.js';
 import { current } from './engine.js';
 import { FEED } from './feed.js';
@@ -466,6 +466,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   let code = '';
   let codeNote = '';
   let checking = false;
+  let verdict = ''; // 다 누른 뒤 잠깐: 'wrong' | 'open'
 
   function renderDm() {
     const { state, config } = game;
@@ -479,14 +480,20 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     screen.replaceChildren(
       h('header', { class: 'top', 'data-view': 'dm' }, avatar('rabbit', 'sm'), h('h1', {}, RABBIT)),
       open
-        ? h('section', { class: 'dm' }, lines.map((line) => h('p', { class: 'bubble' }, line)), state.doneAt ? h('button', { class: 'ask', onclick: showEnding }, '토끼의 편지 다시 보기') : isStar() ? lock() : h('p', { class: 'wait' }, '비밀번호는 생일 주인공만 누를 수 있어요.'))
+        ? h('section', { class: 'dm' }, lines.map((line) => h('p', { class: 'bubble' }, line)), state.doneAt && !verdict ? h('button', { class: 'ask', onclick: showEnding }, '토끼의 편지 다시 보기') : isStar() ? lock() : h('p', { class: 'wait' }, '비밀번호는 생일 주인공만 누를 수 있어요.'))
         : h('p', { class: 'empty' }, '메시지 없음'),
     );
+  }
+
+  function clearCode() {
+    code = '';
+    verdict = '';
   }
 
   function lock() {
     const press = (key) => {
       if (checking) return;
+      if (verdict) clearCode(); // 빨간 칸이 지워지기 전에 눌러도 새로 입력된다.
       if (key === 'del') code = code.slice(0, -1);
       else if (code.length < 6) code += key;
       codeNote = '';
@@ -495,8 +502,8 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     };
     return h('div', { class: 'lock' },
       h('h2', {}, '사물함 비밀번호'),
-      h('div', { class: 'cells', role: 'status', 'aria-label': `${code.length}자리 입력함` }, Array.from({ length: 6 }, (_, i) => h('b', { class: i < code.length ? 'on' : '' }, code[i] ?? ''))),
-      h('p', { class: 'note', role: 'alert' }, codeNote),
+      h('div', { class: `cells ${verdict}`, role: 'status', 'aria-label': `${code.length}자리 입력함` }, Array.from({ length: 6 }, (_, i) => h('b', { class: i < code.length ? 'on' : '' }, code[i] ?? ''))),
+      h('p', { class: `note ${verdict === 'open' ? 'open' : ''}`, role: 'alert' }, codeNote && [h('strong', {}, verdict === 'open' ? CODE_RIGHT : CODE_WRONG), codeNote]),
       h('div', { class: 'pad' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((key) =>
         key ? h('button', { 'aria-label': key === 'del' ? '지우기' : key, onclick: () => press(key) }, key === 'del' ? icon('back') : key) : h('span'))),
       h('button', { class: 'more', onclick: openNotebook }, '열쇠 수첩 보기'));
@@ -505,17 +512,29 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   async function check() {
     checking = true;
     const right = (await sha256(`tokki:${code}`)) === CODE_HASH;
-    await wait(500);
-    checking = false;
-    code = '';
+    await wait(300);
+    verdict = right ? 'open' : 'wrong';
+    codeNote = right ? CODE_OPEN : draw(save.data.bags, 'code', REPLIES.code);
     if (!right) {
-      codeNote = draw(save.data.bags, 'code', REPLIES.code);
+      checking = false;
       save.commit();
       renderDm();
+      const shown = codeNote;
+      await wait(1100);
+      if (verdict !== 'wrong' || codeNote !== shown) return; // 그새 새로 누르기 시작함
+      clearCode();
+      if (view === 'dm') renderDm();
       return;
     }
+    renderDm();
+    const done = link.done();
+    await wait(1300);
+    checking = false;
+    codeNote = '';
+    clearCode();
+    if (view === 'dm') renderDm();
     showEnding();
-    apply(await link.done());
+    apply(await done);
   }
 
   // 새 문구는 화면 가운데에 나타나고 지난 문구는 위로 올라간다. 손으로 끌면 다시 볼 수 있다.
