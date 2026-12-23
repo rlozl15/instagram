@@ -2,7 +2,7 @@
 import { cleanConfig, COMMANDS, Conflict, newGame, notice, runCommand } from '../lib/game.js';
 import { holdUntilDue, loadSettled, setTrial, updateGame } from '../lib/due.js';
 import { homeOf, isHost, json, readJson } from '../lib/http.js';
-import { pushToAll } from '../lib/push.js';
+import { canPush, pushToAll } from '../lib/push.js';
 import { load } from '../lib/store.js';
 
 const links = () => ({ star: homeOf('star'), guest: homeOf('guest'), host: homeOf('host') });
@@ -15,7 +15,7 @@ export async function GET(request) {
   if (!query.has('devices')) return json({ ...game, links: links(), pushKey: process.env.VAPID_PUBLIC_KEY ?? null });
   const { devices } = await load('devices', { devices: {} });
   const list = Object.values(devices)
-    .map(({ subscription, seenAt, installed, role }) => ({ push: Boolean(subscription), seenAt, installed, role }))
+    .map((device) => ({ push: canPush(device), seenAt: device.seenAt, installed: device.installed, role: device.role }))
     .sort((a, b) => b.seenAt - a.seenAt);
   return json({ ...game, devices: list, links: links() });
 }

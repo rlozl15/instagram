@@ -1,5 +1,5 @@
 // 친구 화면이 열렸다는 것과 알림 주소를 알린다.
-import { json, readJson, roleOf } from '../lib/http.js';
+import { inviteOf, json, readJson, roleOf } from '../lib/http.js';
 import { isPushEndpoint } from '../lib/push.js';
 import { update } from '../lib/store.js';
 
@@ -11,7 +11,7 @@ export async function POST(request) {
   const body = await readJson(request);
   if (!body || !/^[a-z0-9-]{8,40}$/i.test(body.id ?? '')) return json({ error: 'bad request' }, 400);
 
-  const device = { seenAt: Date.now(), installed: body.installed === true, role };
+  const device = { seenAt: Date.now(), installed: body.installed === true, role, invite: inviteOf(role) };
   if (body.subscription) {
     const { endpoint, keys } = body.subscription;
     if (!isPushEndpoint(endpoint) || typeof keys?.p256dh !== 'string' || typeof keys?.auth !== 'string') {

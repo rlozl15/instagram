@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -11,7 +12,7 @@ const play = await import('../api/play.js');
 const device = await import('../api/device.js');
 const control = await import('../api/control.js');
 const { homeOf } = await import('../lib/http.js');
-const { isPushEndpoint } = await import('../lib/push.js');
+const { canPush, isPushEndpoint } = await import('../lib/push.js');
 const { load, update } = await import('../lib/store.js');
 
 const request = (body, headers = {}) => new Request('http://localhost/api?devices=1', body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
@@ -343,4 +344,20 @@ test('테스트 모드는 실제 게임을 시작하면 꺼지고, 진행 중에
   const { gameId } = await read();
   assert.equal((await play.POST(request({ gameId, hint: { post: 'b2', used: 0 } }, as('guest')))).status, 403);
   assert.equal((await control.POST(request({ trial: true }, as('guest')))).status, 401);
+});
+
+test('한나의 예전 열쇠만 막히고, 예전 링크로 켠 휴대폰에는 알림이 가지 않는다', async () => {
+  const first = (role) => createHmac('sha256', 'test-key').update(`invite:${role}`).digest('hex').slice(0, 16);
+  const enter = async (key) => (await state.GET(request(null, { 'x-invite-key': key }))).status;
+  assert.equal(await enter(first('guest')), 401);
+  assert.equal(await enter(first('star')), 200);
+  assert.equal(await enter(homeOf('guest').split('/')[1]), 200);
+
+  const subscription = { endpoint: 'https://web.push.apple.com/old', keys: { p256dh: 'a', auth: 'b' } };
+  assert.deepEqual(['star', 'host', 'guest'].map((role) => canPush({ role, subscription })), [true, true, false]); // 번호가 없던 때의 기록
+  await update('devices', { devices: {} }, (doc) => ({ devices: { ...doc.devices, 'old-hannah': { role: 'guest', seenAt: 1, installed: true, subscription } } }));
+  const push = async () => (await load('devices')).devices['old-hannah'];
+  assert.equal(canPush(await push()), false);
+  assert.equal((await device.POST(request({ id: 'old-hannah' }, as('guest')))).status, 200);
+  assert.equal(canPush(await push()), true, '새 링크로 열면 다시 받는다');
 });
