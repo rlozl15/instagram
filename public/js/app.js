@@ -323,7 +323,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       list.replaceChildren(
         rabbitPost ? line('rabbit', rabbitPost.caption.join('\n'), when(game.state.openedAt[id])) : line(id, plain.caption, plain.date),
         ...items.map((c) => line(c.who, c.text, c.at ? when(c.at) : plain.date, c.right)),
-        busy.length > 0 ? h('p', { class: 'typing' }, busy.some((t) => t.slow) ? '신호가 약해요. 보내는 중' : `${RABBIT}님이 입력 중`) : '',
+        busy.length > 0 ? h('p', { class: 'typing' }, busy.some((t) => t.slow) ? '전송이 늦어지고 있어요. 다시 보내는 중' : `${RABBIT}님이 입력 중`) : '',
       );
       hintButton.hidden = !guessing;
       hintButton.disabled = typing.length > 0 || left === 0;
