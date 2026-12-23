@@ -62,6 +62,24 @@ async function run(command) {
   }
 }
 
+// 친구 화면만 따로 돌아가는 테스트 게임을 켜고 끈다.
+async function toggleTrial() {
+  if (busy || !game) return;
+  busy = true;
+  const on = !game.trialOn;
+  message = '보내는 중';
+  draw();
+  try {
+    game = await call({ trial: on });
+    message = on ? '테스트 모드를 켰어요.' : '테스트 모드를 껐어요.';
+  } catch (error) {
+    message = error instanceof TypeError ? '신호가 끊겼어요. 화면을 확인하고 다시 눌러 주세요.' : error.message;
+    if (error.stale) refresh();
+  }
+  busy = false;
+  draw();
+}
+
 // 지금 누르면 무슨 일이 생기는지 미리 계산한다.
 function preview() {
   const event = nextEvent(game);
@@ -151,6 +169,7 @@ function build() {
     now: h('p', { class: 'now' }), tip: h('p', { class: 'soft' }), alert: h('p', { class: 'warn', role: 'alert' }),
     go: h('button', { class: 'go', onclick: () => run('next') }),
     message: h('p', { id: 'message', role: 'status' }),
+    trial: h('button', { onclick: toggleTrial }), trialTip: h('p', { class: 'soft' }),
     phones: h('div', { class: 'soft' }),
     reset: h('button', { onclick: () => { if (sure) { sure = false; run('reset'); } else { sure = true; draw(); setTimeout(() => { sure = false; draw(); }, 5000); } } }),
     village: extra('village', '빌리지 바로 열기'), defer: extra('defer', '지금 장소 미루기'), pass: extra('pass', '맞힌 것으로 하기'), ping: extra('ping', '테스트 알림'),
@@ -162,6 +181,7 @@ function build() {
       h('button', { class: 'mode', onclick: openBlack }, mode('검은 모드 (보조)', '꺼진 화면처럼 보여요. 두 번 톡톡 누르면 진행돼요'))),
     h('section', {}, layout.now, layout.tip, layout.alert, layout.go, layout.message),
     h('section', {}, h('h2', {}, '오늘 정할 것'), lockerLabel, h('div', { class: 'two' }, villageLabel, minutesLabel, starLabel, guestLabel, hostLabel), h('button', { onclick: save }, '저장')),
+    h('section', {}, h('h2', {}, '테스트 모드'), layout.trialTip, layout.trial),
     h('section', {}, h('h2', {}, '비상 버튼'), h('div', { class: 'two' }, layout.village, layout.defer, layout.pass, layout.ping), layout.reset),
     h('section', {}, h('h2', {}, '접속한 휴대폰'), layout.phones, h('button', { onclick: () => refresh(true) }, '새로 확인')),
     h('section', {}, h('h2', {}, '들어오는 주소'), Object.entries(links).map(([who, path]) => h('div', { class: 'invite' },
@@ -188,6 +208,13 @@ function draw() {
   layout.village.disabled = busy || !state.started || Boolean(state.openedAt.v);
   layout.defer.disabled = busy || !['f4', 'f5', 'f6'].includes(current(state));
   layout.pass.disabled = busy || !current(state);
+  const playing = state.started && !state.doneAt;
+  const friend = config.names.guest;
+  layout.trial.disabled = busy || (playing && !game.trialOn);
+  layout.trial.textContent = game.trialOn ? '테스트 모드 끄기' : '테스트 모드 켜기';
+  layout.trialTip.textContent = game.trialOn
+    ? `켜져 있어요. ${friend} 화면에서만 테스트 게임이 처음부터 진행돼요. 게임을 시작하면 저절로 꺼져요.`
+    : playing ? '실제 게임을 초기화한 뒤에 켤 수 있어요.' : `켜면 ${friend} 링크에서 혼자 끝까지 해 볼 수 있어요. 실제 게임과 다른 화면에는 영향이 없어요.`;
   layout.reset.disabled = busy;
   layout.reset.textContent = sure ? '정말 처음부터? 한 번 더 누르세요' : '처음부터 다시 하기 (초기화)';
   layout.phones.replaceChildren(...(devices.length

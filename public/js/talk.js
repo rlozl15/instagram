@@ -10,6 +10,9 @@ const MAX_COMMENTS = 600;
 
 export const newTalk = () => ({ comments: [], hints: {}, bags: {}, likes: {} });
 
+// 토끼가 답하는 사람. 테스트 모드에서는 친구가 주인공 역할을 한다.
+export const leadOf = (game) => (game.trial ? 'guest' : 'star');
+
 const isOpen = (game, post) => (post in POSTS ? game.state.feed.includes(post) : FEED.some((p) => p.user === post));
 
 // to는 어느 댓글이나 힌트에 대한 답인지를 뜻한다.
@@ -23,7 +26,7 @@ const say = (game, kind) => draw(game.bags, kind, REPLIES[kind]);
 export function writeComment(game, { id, post, who, text }, now) {
   if (game.comments.some((c) => c.id === id)) return false;
   if (!isOpen(game, post) || game.comments.length >= MAX_COMMENTS) return false;
-  if (who !== 'star') {
+  if (who !== leadOf(game)) {
     game.comments.push({ id, post, who, text, at: now });
     return true;
   }

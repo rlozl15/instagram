@@ -6,7 +6,7 @@ import { current } from './engine.js';
 import { FEED } from './feed.js';
 import { startFireworks } from './fireworks.js';
 import { draw, openSave } from './save.js';
-import { MAX_TEXT } from './talk.js';
+import { leadOf, MAX_TEXT } from './talk.js';
 import { isPast, postTime } from './time.js';
 
 const RABBIT = 'urabbit';
@@ -37,9 +37,9 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   const feedEl = h('div', { class: 'feed' });
   const screen = h('main', { class: 'screen' });
   const nav = h('nav', { class: 'nav', 'aria-label': '메뉴' });
-  root.append(screen, nav);
+  root.append(h('p', { class: 'trialbar' }, '테스트 중'), screen, nav);
 
-  const isStar = () => user.role === 'star';
+  const isStar = () => user.role === leadOf(game); // 테스트 모드에서는 친구
   const isMine = (c) => c.who === user.role;
   // who: 토끼, 세 사람(star, guest, host), 또는 일반 계정 이름
   const PEOPLE = ['star', 'guest', 'host'];
@@ -536,6 +536,10 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
       save = openSave(next.gameId, user.role);
       cards.clear();
       feedEl.replaceChildren();
+      closeSheet();
+      root.querySelectorAll('.viewer, .ending, .pill').forEach((el) => el.remove());
+      view = 'home'; // 다른 게임으로 바뀌면 첫 화면부터 다시 본다.
+      document.body.classList.toggle('trial', game.trial === true);
     }
     // 미룬 글은 피드에서 빠지므로 그 글의 댓글 창도 닫는다. 열어 두면 쓴 댓글이 사라진다.
     if (sheet?.post in POSTS && !game.state.feed.includes(sheet.post)) closeSheet();

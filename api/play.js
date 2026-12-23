@@ -1,6 +1,6 @@
 // 댓글, 힌트, 좋아요, 비밀번호를 풀었을 때
-import { updateGame } from '../lib/due.js';
-import { cleanComment, Conflict, publicView, runPlay } from '../lib/game.js';
+import { updateFor } from '../lib/due.js';
+import { cleanComment, Conflict, Forbidden, publicView, runPlay } from '../lib/game.js';
 import { json, readJson, roleOf } from '../lib/http.js';
 
 export async function POST(request) {
@@ -10,10 +10,10 @@ export async function POST(request) {
   if (!body || !Number.isInteger(body.gameId)) return json({ error: 'bad request' }, 400);
   const comment = body.comment === undefined ? undefined : cleanComment({ ...body.comment, who: role });
   if (comment === null) return json({ error: 'bad comment' }, 400);
-  if ((body.hint || body.done) && role !== 'star') return json({ error: 'forbidden' }, 403);
   try {
-    return json(publicView(await updateGame((game) => runPlay(game, { ...body, role, comment }, Date.now()))));
+    return json(publicView(await updateFor(role, (game) => runPlay(game, { ...body, role, comment }, Date.now()))));
   } catch (error) {
+    if (error instanceof Forbidden) return json({ error: 'forbidden' }, 403);
     if (error instanceof Conflict) return json({ error: error.message }, 409);
     throw error;
   }

@@ -296,3 +296,51 @@ test('사물함 번호는 숫자만 남긴다', async () => {
   const { config } = await (await host({ config: { locker: ' 27번 ' } })).json();
   assert.equal(config.locker, '27');
 });
+
+test('테스트 모드에서는 친구가 혼자 끝까지 할 수 있고, 실제 게임에는 남지 않는다', async (t) => {
+  await host({ command: 'reset' });
+  const asRole = async (who) => (await state.GET(request(null, as(who)))).json();
+  const real = await asRole('star');
+  assert.equal((await host({ trial: true })).status, 200);
+  const first = await asRole('guest');
+  assert.deepEqual([first.trial, first.state.feed, first.config.names], [true, ['b2'], real.config.names]);
+  assert.notEqual(first.gameId, real.gameId);
+  const act = (body) => play.POST(request({ gameId: first.gameId, ...body }, as('guest')));
+
+  await act({ hint: { post: 'b2', used: 0 } });
+  await act({ comment: write('b2', '화장실인가?') });
+  assert.equal((await asRole('guest')).comments.filter((c) => c.who === 'rabbit').length, 3);
+  assert.equal((await act({ done: true })).status, 200);
+  assert.equal((await asRole('guest')).state.doneAt, null, '사물함에 닿기 전에는 끝낼 수 없다');
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  for (const id of ['b2', 'b1', 'f4', 'f5', 'v', 'f6', 'f1', 'lk']) {
+    assert.equal((await asRole('guest')).state.feed.at(-1), id);
+    await act({ comment: write(id, answers[id]) });
+    assert.equal((await asRole('guest')).state.feed.at(-1), id, '답글을 읽을 시간을 준다');
+    t.mock.timers.tick(2100);
+  }
+  assert.ok((await asRole('guest')).state.arrivedAt.lk);
+  await act({ done: true });
+  assert.ok((await asRole('guest')).state.doneAt);
+
+  const after = await asRole('star');
+  assert.deepEqual([after.state, after.comments, after.trial], [real.state, [], false]);
+  assert.deepEqual((await asRole('host')).state, real.state);
+
+  await host({ trial: false });
+  const back = await (await state.GET(new Request(`http://localhost/api/state?have=${first.gameId}.1`, { headers: as('guest') }))).json();
+  assert.deepEqual([back.gameId, back.trial], [real.gameId, false]);
+  assert.equal((await act({ comment: write('b2', '늦은 댓글') })).status, 409);
+});
+
+test('테스트 모드는 실제 게임을 시작하면 꺼지고, 진행 중에는 켤 수 없다', async () => {
+  await host({ command: 'reset' });
+  await host({ trial: true });
+  await host({ command: 'next', step: 0 });
+  assert.equal((await read()).trial, false);
+  assert.equal((await host({ trial: true })).status, 409);
+  const { gameId } = await read();
+  assert.equal((await play.POST(request({ gameId, hint: { post: 'b2', used: 0 } }, as('guest')))).status, 403);
+  assert.equal((await control.POST(request({ trial: true }, as('guest')))).status, 401);
+});

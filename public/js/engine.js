@@ -151,6 +151,36 @@ export function settle(s, now, config) {
   return { type: 'open', id };
 }
 
+// 테스트 모드: 시각과 상관없이 정해진 순서로, 맞히면 잠시 뒤 저절로 다음 글이 올라온다.
+const TRIAL_ORDER = [...BEFORE, 'f4', 'f5', 'v', 'f6', ...AFTER];
+const TRIAL_WAIT = 2000; // 토끼의 답글을 읽을 시간
+
+export function startTrial(now) {
+  const s = { ...newState(), started: true };
+  open(s, TRIAL_ORDER[0], now);
+  return s;
+}
+
+// 맞힌 순간 다음 글을 예약하고, 때가 되면 올린다. 바뀐 것이 있으면 true.
+export function stepTrial(s, now) {
+  if (current(s) || s.arrivedAt.lk) return false;
+  if (!s.pending) {
+    s.pending = { at: now + TRIAL_WAIT };
+    return true;
+  }
+  if (now < s.pending.at) return false;
+  s.arrivedAt[s.feed.at(-1)] = now;
+  s.pending = null;
+  s.step += 1;
+  if (s.lunch === 'on') {
+    s.lunch = 'done';
+    s.story = { id: 'resume', at: now };
+  }
+  const id = TRIAL_ORDER[s.feed.length];
+  if (id) open(s, id, now);
+  return true;
+}
+
 function rush(s, cur, now) {
   if (cur) defer(s, cur);
   open(s, 'v', now);
