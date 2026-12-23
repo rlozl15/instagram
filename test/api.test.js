@@ -34,6 +34,7 @@ test('열쇠가 없거나 틀리면 조종할 수 없다', async () => {
 
 test('처음부터 끝까지: 조종 버튼으로 글이 올라오고 사물함 번호는 끝에만 보인다', async () => {
   await host({ config: { locker: '27', villageAt: '99:99', minutes: 0 } });
+  await host({ config: { villageAt: '23:59' } }); // 테스트를 돌리는 시각이 빌리지 시각을 넘겨도 순서가 바뀌지 않게
   let game = await read();
   assert.equal(game.config.locker, '');
   assert.equal((await say(write('b2', '더현대'))).status, 200);
@@ -291,6 +292,23 @@ test('맞힌 뒤 도착했다고 하면 도착 답글이 오고, 맞히기 전�
   for (const text of ['도착했어', '더현대', '도착했어', '도착했어?']) await say(write('b2', text));
   const replies = (await read()).comments.filter((c) => c.who === 'rabbit').map((c) => c.text);
   ['chat', 'right', 'arrived', 'solved'].forEach((kind, i) => assert.ok(REPLIES[kind].includes(replies[i]), kind));
+});
+
+test('비밀번호 숫자를 댓글에 써도 토끼가 틀렸다고 하지 않는다', async () => {
+  const { REPLIES } = await import('../public/js/content.js');
+  await host({ command: 'reset' });
+  await next();
+  const reply = async (text) => {
+    await say(write('b2', text));
+    return (await read()).comments.at(-1).text;
+  };
+  assert.ok(REPLIES.number.includes(await reply('13')));
+  assert.ok(REPLIES.wrong.includes(await reply('옥상')));
+  assert.ok(REPLIES.where.includes(await reply('오디야')));
+  assert.ok(REPLIES.right.includes(await reply('더현대')));
+  assert.ok(REPLIES.solved.includes(await reply('어디야')), '맞힌 뒤에는 이미 맞혔다고 답한다');
+  assert.ok(REPLIES.chase.includes(await reply('잡으러 간다')));
+  assert.ok(REPLIES.number.includes(await reply('13')));
 });
 
 test('사물함 번호는 숫자만 남긴다', async () => {
