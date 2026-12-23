@@ -229,17 +229,46 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   }
 
   // ---------- 아래에서 올라오는 창 ----------
+  // 아이폰은 키보드가 올라와 있으면 overflow: hidden을 무시하고 뒤의 게시글을 움직인다. 창 안의 목록만 움직이게 막는다.
+  function holdPage(el) {
+    let from = 0;
+    el.addEventListener('touchstart', (event) => { from = event.touches[0].clientY; }, { passive: true });
+    el.addEventListener('touchmove', (event) => {
+      if (event.touches.length > 1 || !event.cancelable) return;
+      const list = event.target.closest('.comments, .notebook, .guide');
+      const down = event.touches[0].clientY > from;
+      const room = list && (down ? list.scrollTop > 0 : list.scrollTop + list.clientHeight < list.scrollHeight - 1);
+      if (!room) event.preventDefault();
+    }, { passive: false });
+
+    // 키보드에 가리지 않게, 키보드가 있는 동안 창을 보이는 화면에 맞춘다.
+    const seen = window.visualViewport;
+    const fit = () => {
+      const covered = seen.scale === 1 && window.innerHeight - seen.height > 120;
+      el.style.top = covered ? `${seen.offsetTop}px` : '';
+      el.style.bottom = covered ? `${window.innerHeight - seen.offsetTop - seen.height}px` : '';
+    };
+    seen?.addEventListener('resize', fit);
+    seen?.addEventListener('scroll', fit);
+    if (seen) fit();
+    return () => {
+      seen?.removeEventListener('resize', fit);
+      seen?.removeEventListener('scroll', fit);
+    };
+  }
+
   function openSheet(title, body, refresh, className = '') {
     closeSheet();
     const el = h('div', { class: `sheet ${className}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('button', { class: 'dim', 'aria-label': '닫기', onclick: closeSheet }),
       h('section', {}, h('header', {}, h('h2', {}, title), h('button', { class: 'act', 'aria-label': '닫기', onclick: closeSheet }, icon('close'))), body));
-    sheet = { el, refresh };
+    sheet = { el, refresh, release: holdPage(el) };
     document.body.classList.add('locked');
     root.append(el);
     refresh?.();
   }
   function closeSheet() {
+    sheet?.release();
     sheet?.el.remove();
     sheet = null;
     document.body.classList.remove('locked');

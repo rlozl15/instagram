@@ -31,6 +31,12 @@ export function createBar(root, { getGame, apply, sync }) {
   function draw() {
     const game = getGame();
     if (!game) return;
+    if (game.trial) {
+      text.textContent = message || '테스트 모드. 맞히면 다음 글이 저절로 올라와요';
+      go.textContent = '테스트 끝내고 실제 게임으로';
+      go.disabled = busy;
+      return;
+    }
     const now = phase(game.state);
     const event = nextEvent(game);
     text.textContent = message || (now === 'soon' ? `${clock(game.state.pending.at)}에 새 게시글이 올라가요` : NOW[now]);
@@ -45,8 +51,9 @@ export function createBar(root, { getGame, apply, sync }) {
     message = '보내는 중';
     draw();
     try {
-      const result = await call({ command: 'next', step: getGame().state.step });
-      message = sentMessage(result.push);
+      const ending = getGame().trial;
+      const result = await call(ending ? { trial: false } : { command: 'next', step: getGame().state.step });
+      message = ending ? '테스트를 끝냈어요' : sentMessage(result.push);
       busy = false;
       restUntil = Date.now() + REST;
       setTimeout(draw, REST);

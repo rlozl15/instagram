@@ -327,12 +327,33 @@ test('테스트 모드에서는 친구가 혼자 끝까지 할 수 있고, 실�
 
   const after = await asRole('star');
   assert.deepEqual([after.state, after.comments, after.trial], [real.state, [], false]);
-  assert.deepEqual((await asRole('host')).state, real.state);
+  const mine = async (query = '') => (await control.GET(new Request(`http://localhost/api/control${query}`, { headers: as('host') }))).json();
+  assert.deepEqual((await mine()).state, real.state, '조종 설정은 실제 게임을 본다');
+  assert.deepEqual((await mine('?feed=1')).comments, (await asRole('guest')).comments, '내 피드는 친구와 같은 테스트 게임을 본다');
+  await play.POST(request({ gameId: first.gameId, comment: write('lk', '잘했어', { who: 'host' }) }, as('host')));
+  assert.deepEqual((await asRole('guest')).comments.at(-1).who, 'host', '내 댓글도 테스트 게임에 남는다');
+  assert.deepEqual((await asRole('star')).comments, []);
 
   await host({ trial: false });
+  const talk = await control.GET(new Request('http://localhost/api/control?talk=1', { headers: as('host') })).then((r) => r.json());
+  assert.ok(talk.trial.some((c) => c.text === '화장실인가?'), '끈 뒤에도 댓글을 꺼낼 수 있다');
+  assert.deepEqual(talk.real, []);
+  assert.equal((await control.GET(new Request('http://localhost/api/control?talk=1', { headers: as('guest') }))).status, 401);
   const back = await (await state.GET(new Request(`http://localhost/api/state?have=${first.gameId}.1`, { headers: as('guest') }))).json();
   assert.deepEqual([back.gameId, back.trial], [real.gameId, false]);
   assert.equal((await act({ comment: write('b2', '늦은 댓글') })).status, 409);
+});
+
+test('테스트 모드에서 맞히면 화면이 꺼져도 다음 글이 한 번만 올라온다', async () => {
+  await host({ command: 'reset' });
+  await host({ trial: true });
+  const { gameId } = await read();
+  const act = (body) => play.POST(request({ gameId, ...body }, as('guest')));
+  await act({ comment: write('b2', answers.b2) });
+  const [a, b] = await Promise.all([act({ wait: true }), act({ wait: true })]);
+  assert.deepEqual([(await a.json()).state.feed, (await b.json()).state.feed], [['b2', 'b1'], ['b2', 'b1']]);
+  assert.deepEqual((await load('trial')).state.feed, ['b2', 'b1']);
+  await host({ trial: false });
 });
 
 test('테스트 모드는 실제 게임을 시작하면 꺼지고, 진행 중에는 켤 수 없다', async () => {
