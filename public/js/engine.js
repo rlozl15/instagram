@@ -154,6 +154,8 @@ export function settle(s, now, config) {
 // 테스트 모드: 시각과 상관없이 정해진 순서로, 맞히면 잠시 뒤 저절로 다음 글이 올라온다.
 const TRIAL_ORDER = [...BEFORE, 'f4', 'f5', 'v', 'f6', ...AFTER];
 const TRIAL_WAIT = 2000; // 토끼의 답글을 읽을 시간
+const TRIAL_LUNCH = 10000; // 점심 스토리를 볼 시간
+const TRIAL_HEAD_START = 5000; // 추격 스토리 뒤 새 글까지
 
 export function startTrial(now) {
   const s = { ...newState(), started: true };
@@ -165,17 +167,19 @@ export function startTrial(now) {
 export function stepTrial(s, now) {
   if (current(s) || s.arrivedAt.lk) return false;
   if (!s.pending) {
-    s.pending = { at: now + TRIAL_WAIT };
+    s.pending = { at: now + (s.lunch === 'on' ? TRIAL_LUNCH : TRIAL_WAIT) };
     return true;
   }
   if (now < s.pending.at) return false;
-  s.arrivedAt[s.feed.at(-1)] = now;
-  s.pending = null;
+  s.arrivedAt[s.feed.at(-1)] ??= now;
   s.step += 1;
   if (s.lunch === 'on') {
     s.lunch = 'done';
     s.story = { id: 'resume', at: now };
+    s.pending = { at: now + TRIAL_HEAD_START };
+    return true;
   }
+  s.pending = null;
   const id = TRIAL_ORDER[s.feed.length];
   if (id) open(s, id, now);
   return true;
@@ -214,8 +218,9 @@ export function override(s, type, now) {
     event = { type: 'defer', id: cur };
   }
   if (type === 'pass' && cur) {
+    const { lunch } = s;
     solve(s, cur, now);
-    event = { type: 'pass', id: cur };
+    event = { type: 'pass', id: cur, lunch: s.lunch !== lunch };
   }
   if (event) s.step += 1;
   return event;

@@ -337,6 +337,12 @@ test('테스트 모드에서는 친구가 혼자 끝까지 할 수 있고, 실�
     assert.equal((await asRole('guest')).state.feed.at(-1), id);
     await act({ comment: write(id, answers[id]) });
     assert.equal((await asRole('guest')).state.feed.at(-1), id, '답글을 읽을 시간을 준다');
+    if (id === 'b1') {
+      t.mock.timers.tick(10100); // 점심 스토리를 보는 시간
+      const { state: resumed } = await asRole('guest');
+      assert.deepEqual([resumed.story.id, resumed.feed.at(-1)], ['resume', 'b1']);
+      t.mock.timers.tick(3000);
+    }
     t.mock.timers.tick(2100);
   }
   assert.ok((await asRole('guest')).state.arrivedAt.lk);

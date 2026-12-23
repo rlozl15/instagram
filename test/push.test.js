@@ -26,7 +26,7 @@ https.request = (options, done) => {
 
 const { inviteOf } = await import('../lib/http.js');
 const { holdTrial, loadFor, setTrial, updateFor, updateGame } = await import('../lib/due.js');
-const { runCommand, runPlay } = await import('../lib/game.js');
+const { notice, runCommand, runPlay } = await import('../lib/game.js');
 const { update } = await import('../lib/store.js');
 
 const phone = (role) => {
@@ -45,7 +45,14 @@ test('테스트 모드의 알림은 주인공만 빼고, 새 글마다 한 번�
   const { gameId } = await loadFor('guest', true);
   for (const [post, text] of Object.entries(answers)) {
     await updateFor('guest', (game) => runPlay(game, { gameId, role: 'guest', comment: { id: `comment-${post}`, post, who: 'guest', text } }, Date.now()));
-    assert.deepEqual(take(), [], '맞힌 순간에는 울리지 않는다');
+    assert.deepEqual(take().sort(), post === 'b1' ? ['guest', 'host'] : [], '맞힌 순간에는 점심 스토리만 알린다');
+    if (post === 'b1') {
+      t.mock.timers.tick(9000);
+      assert.equal((await loadFor('guest', true)).state.story.id, 'lunch', '점심 스토리를 10초 동안 볼 수 있다');
+      t.mock.timers.tick(1100);
+      assert.deepEqual([(await loadFor('guest', true)).state.story.id, take().sort()], ['resume', ['guest', 'host']]);
+      t.mock.timers.tick(3000);
+    }
     t.mock.timers.tick(2100);
     await Promise.all([holdTrial('guest'), holdTrial('guest')]);
     assert.deepEqual(take().sort(), ['guest', 'host'], `${post} 다음`);
@@ -62,4 +69,20 @@ test('실제 게임의 예약 글 알림은 모두에게 간다', async () => {
   });
   await loadFor('star', true);
   assert.deepEqual(take().sort(), ['guest', 'host', 'star']);
+});
+
+test('실제 게임에서 점심 장소를 맞히면 휴전 스토리를 모두에게 한 번만 알린다', async () => {
+  const lunchtime = (game) => ({ ...game, trialOn: false, state: { ...game.state, step: 2, feed: ['b2', 'b1'], openedAt: { b2: 1, b1: 2 }, solvedAt: { b2: 1 }, arrivedAt: { b2: 1 }, lunch: 'before', pending: null } });
+  const { gameId } = await updateGame(lunchtime);
+  const comment = { id: 'comment-lunch', post: 'b1', who: 'star', text: '지하 1층' };
+  const play = () => updateFor('star', (game) => runPlay(game, { gameId, role: 'star', comment }, Date.now()));
+  await play();
+  assert.deepEqual(take().sort(), ['guest', 'host', 'star']);
+  await play();
+  assert.deepEqual(take(), [], '같은 댓글이 다시 와도 또 울리지 않는다');
+
+  const { event } = runCommand(await updateGame(lunchtime), 'pass', { step: 2, now: Date.now() });
+  assert.match(notice(event).body, /^새 스토리 · 휴전함/, '조종 설정에서 넘겨도 알린다');
+  for (const type of ['lunch', 'resume', 'rest']) assert.match(notice({ type }).body, /^새 스토리 · /);
+  assert.doesNotMatch(notice({ type: 'open', id: 'f4' }).body, /스토리/);
 });
