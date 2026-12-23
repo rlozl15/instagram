@@ -1,6 +1,6 @@
 // 조종 페이지 전용. CONTROL_KEY를 아는 사람만 쓸 수 있다.
 import { cleanConfig, COMMANDS, Conflict, newGame, notice, runCommand } from '../lib/game.js';
-import { holdUntilDue, loadSettled, updateGame } from '../lib/due.js';
+import { holdUntilDue, loadSettled, setTrial, updateGame } from '../lib/due.js';
 import { homeOf, isHost, json, readJson } from '../lib/http.js';
 import { pushToAll } from '../lib/push.js';
 import { load } from '../lib/store.js';
@@ -29,6 +29,14 @@ export async function POST(request) {
     return json(await updateGame((g) => ({ ...g, config: { ...g.config, ...cleanConfig(body.config, g.config) } })));
   }
   if (body.command === 'wait') return json(await holdUntilDue());
+  if (typeof body.trial === 'boolean') {
+    try {
+      return json(await setTrial(body.trial));
+    } catch (error) {
+      if (error instanceof Conflict) return json({ error: error.message }, 409);
+      throw error;
+    }
+  }
   if (!COMMANDS.includes(body.command)) return json({ error: 'bad command' }, 400);
 
   let event = null;

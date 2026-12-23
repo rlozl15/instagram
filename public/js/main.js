@@ -251,7 +251,8 @@ async function sync() {
 
 function schedule() {
   clearTimeout(timer);
-  const pause = game ? POLL[phase(game.state)] ?? (role === 'star' ? 15000 : 8000) : 4000;
+  // 테스트 모드에서는 맞힌 지 2초 뒤에 새 글이 올라온다.
+  const pause = game?.trial && game.state.pending ? 2200 : game ? POLL[phase(game.state)] ?? (role === 'star' ? 15000 : 8000) : 4000;
   timer = setTimeout(sync, Date.now() - touchedAt > IDLE ? Math.max(pause, 120000) : pause);
 }
 
