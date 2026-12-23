@@ -1,6 +1,6 @@
 // 댓글 규칙. 서버와 미리보기가 함께 쓴다. 토끼는 생일 주인공(star)의 댓글에만 답하고,
 // 친구(guest)와 나(host)의 댓글은 남기기만 한다.
-import { isAnswer, isChat, POSTS, REPLIES } from './content.js';
+import { isAnswer, isArrival, isChat, POSTS, REPLIES } from './content.js';
 import { current, solve } from './engine.js';
 import { FEED } from './feed.js';
 import { draw } from './save.js';
@@ -37,7 +37,7 @@ export function writeComment(game, { id, post, who, text }, now) {
     kind = 'right';
     written.right = true;
   } else if (game.state.solvedAt[post] && !game.state.arrivedAt[post]) {
-    kind = game.state.lunch === 'on' ? 'lunch' : 'solved';
+    kind = isArrival(text) ? 'arrived' : game.state.lunch === 'on' ? 'lunch' : 'solved';
   }
   rabbit(game, post, id, say(game, kind), now);
   return true;

@@ -282,3 +282,17 @@ test('점심을 먹는 동안에는 재촉하지 않고 점심 답글을 단다'
   assert.ok(REPLIES.right.includes(comments.at(-3).text));
   assert.ok(REPLIES.lunch.includes(comments.at(-1).text));
 });
+
+test('맞힌 뒤 도착했다고 하면 도착 답글이 오고, 맞히기 전에는 오지 않는다', async () => {
+  const { REPLIES } = await import('../public/js/content.js');
+  await host({ command: 'reset' });
+  await next();
+  for (const text of ['도착했어', '더현대', '도착했어', '도착했어?']) await say(write('b2', text));
+  const replies = (await read()).comments.filter((c) => c.who === 'rabbit').map((c) => c.text);
+  ['chat', 'right', 'arrived', 'solved'].forEach((kind, i) => assert.ok(REPLIES[kind].includes(replies[i]), kind));
+});
+
+test('사물함 번호는 숫자만 남긴다', async () => {
+  const { config } = await (await host({ config: { locker: ' 27번 ' } })).json();
+  assert.equal(config.locker, '27');
+});

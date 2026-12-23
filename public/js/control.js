@@ -1,7 +1,7 @@
 // 내가 쓰는 조종 페이지. 열쇠는 이 휴대폰에만 저장한다.
 import { h } from './dom.js';
 import { current, phase, villageDue } from './engine.js';
-import { call, clock, getKey, hold, NAMES, nextEvent, place, sentMessage, setKey } from './remote.js';
+import { call, clock, getKey, hold, NAMES, nextEvent, place, REST, sentMessage, setKey } from './remote.js';
 
 const root = document.getElementById('app');
 const buzz = (pattern) => navigator.vibrate?.(pattern);
@@ -11,6 +11,7 @@ let devices = [];
 let links = {};
 let message = '';
 let busy = false;
+let restUntil = 0; // 방금 진행했으면 잠깐 잠근다.
 let timer;
 let sure = false;
 let touchedAt = Date.now();
@@ -37,7 +38,7 @@ async function refresh(withDevices = false) {
 }
 
 async function run(command) {
-  if (busy || !game) return false;
+  if (busy || !game || (command === 'next' && Date.now() < restUntil)) return false;
   busy = true;
   message = '보내는 중';
   draw();
@@ -45,6 +46,10 @@ async function run(command) {
     const result = await call({ command, step: game.state.step });
     game = result;
     hold(game, () => refresh());
+    if (command === 'next') {
+      restUntil = Date.now() + REST;
+      setTimeout(draw, REST);
+    }
     message = sentMessage(result.push, command === 'ping' ? '테스트 알림을 보냈어요' : '올렸어요');
     return true;
   } catch (error) {
@@ -124,7 +129,9 @@ function build() {
     input.value = String(game.config[name] ?? game.config.names[name] ?? '');
     return [h('label', {}, label, input), input];
   };
-  const [lockerLabel, locker] = field('locker', '사물함 번호 (오늘 받은 번호)', { type: 'text', maxlength: '20' });
+  const [lockerLabel, locker] = field('locker', '사물함 번호 (오늘 받은 번호)', {
+    type: 'text', inputmode: 'numeric', maxlength: '20', placeholder: '숫자만', oninput: () => { locker.value = locker.value.replace(/\D/g, ''); },
+  });
   const [starLabel, star] = field('star', '생일 주인공 아이디', { type: 'text', maxlength: '20' });
   const [guestLabel, guest] = field('guest', '친구 아이디', { type: 'text', maxlength: '20' });
   const [hostLabel, host] = field('host', '내 아이디', { type: 'text', maxlength: '20' });
@@ -176,7 +183,7 @@ function draw() {
   if (state.started && !config.locker && (state.openedAt.f1 || state.openedAt.v)) alerts.push('사물함 번호를 아직 안 넣었어요.');
   layout.alert.textContent = alerts.join(' ');
   layout.go.textContent = next ?? (phase(state) === 'guessing' ? '친구가 맞히면 켜져요' : '끝');
-  layout.go.disabled = busy || !next;
+  layout.go.disabled = busy || Date.now() < restUntil || !next;
   layout.message.textContent = message;
   layout.village.disabled = busy || !state.started || Boolean(state.openedAt.v);
   layout.defer.disabled = busy || !['f4', 'f5', 'f6'].includes(current(state));

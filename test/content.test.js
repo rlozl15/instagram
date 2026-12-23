@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { ENDING, isAnswer, isChat, POSTS, REPLIES, STORIES } from '../public/js/content.js';
+import { ENDING, isAnswer, isArrival, isChat, POSTS, REPLIES, STORIES } from '../public/js/content.js';
 import { FEED } from '../public/js/feed.js';
 import { draw } from '../public/js/save.js';
 import { isPast, postTime } from '../public/js/time.js';
@@ -106,4 +106,20 @@ test('12월 게시물마다 미리 써 둔 댓글이 세 개에서 다섯 개 �
     assert.ok(comments.length >= 3 && comments.length <= 5, user);
     for (const [who] of comments) assert.equal(['urabbit', 'yellny', 'hannah', 'angie', 'star', 'guest', 'host', 'rabbit'].includes(who), false);
   }
+});
+
+test('아니라고 한 곳은 정답이 아니고, 짐작해서 묻는 말은 정답이다', () => {
+  for (const [id, text] of [['b2', '더현대는 아니지?'], ['b2', '더현대 말고 다른 데 같은데'], ['f4', '4층은 아닌데'], ['f4', '4층 아닌 것 같아'], ['b1', '지하 1층은 아니고'], ['lk', '사물함은 아닐 듯, 사물함은 아님']]) assert.ok(!isAnswer(id, text), text);
+  for (const [id, text] of [['b2', '더현대 아니야?'], ['b2', '더현대 아님?'], ['f4', '4층 아닌가'], ['f4', '3층은 아니고 4층'], ['f5', '4층 말고 5층!'], ['f1', '지하는 아니고 1층'], ['f4', '4층이야, 5층은 아니고']]) assert.ok(isAnswer(id, text), text);
+});
+
+test('크리스마스 인사는 빌리지의 정답이 아니다', () => {
+  for (const text of ['메리 크리스마스', '크리스마스 분위기 좋다']) assert.ok(!isAnswer('v', text), text);
+  for (const text of ['크리스마스 빌리지', '크리스마스 마을', '메리 크리스마스 빌리지', '크리스마스 트리 있는 데']) assert.ok(isAnswer('v', text), text);
+  assert.ok(isChat('메리 크리스마스!'));
+});
+
+test('도착했다는 말은 "도착했어"와 "도착함"만 알아듣는다', () => {
+  for (const text of ['도착했어', '도착함', '도착했어!', ' 도착 했어 ']) assert.ok(isArrival(text), text);
+  for (const text of ['도착했어?', '도착함?', '언제 도착해', '아직 도착 안 함', '도착했는데 어디야', '도착']) assert.ok(!isArrival(text), text);
 });

@@ -1,6 +1,7 @@
 // 친구 휴대폰: 서버에서 상태를 받아 화면을 열고, 설치와 알림을 안내한다.
 import { createApp } from './app.js';
 import { h } from './dom.js';
+import { phase } from './engine.js';
 import { createBar } from './host.js';
 import { getKey } from './remote.js';
 
@@ -69,7 +70,7 @@ async function insist(body) {
 }
 
 const link = {
-  comment: ({ at, ...comment }) => insist({ comment }),
+  comment: ({ at, ...comment }) => insist({ comment }).then((next) => { schedule(); return next; }), // 맞혔으면 새 글을 더 자주 확인한다.
   hint: (post, used) => insist({ hint: { post, used } }),
   like: (post, on) => insist({ like: { post, on } }),
   done: () => insist({ done: true }),
@@ -245,7 +246,12 @@ async function sync() {
   }
   if (game) delete document.getElementById('app').dataset.offline;
   reveal();
-  const pause = game ? POLL[app.phase()] ?? (role === 'star' ? 15000 : 8000) : 4000;
+  schedule();
+}
+
+function schedule() {
+  clearTimeout(timer);
+  const pause = game ? POLL[phase(game.state)] ?? (role === 'star' ? 15000 : 8000) : 4000;
   timer = setTimeout(sync, Date.now() - touchedAt > IDLE ? Math.max(pause, 120000) : pause);
 }
 
