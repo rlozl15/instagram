@@ -153,10 +153,12 @@ button:disabled { cursor: default; }
 .bubble { max-width: 82%; padding: 10px 16px; border-radius: 20px; background: #f0f0f4; }
 .lock { width: 100%; margin-top: 18px; padding: 20px 16px; border-radius: 20px; background: var(--tint); text-align: center; }
 .lock h2 { font-size: 16px; }
-.cells { display: flex; justify-content: center; gap: 7px; margin: 14px 0 6px; }
+.cells { display: flex; justify-content: center; gap: 7px; margin: 14px 0 22px; }
 .cells b { flex: 0 1 42px; height: 52px; display: grid; place-items: center; border-radius: 10px; border: 1.5px solid #e0c9b8; background: #fff; font-size: 24px; }
 .cells .on { border-color: var(--accent); }
-.note { min-height: 24px; color: var(--accent-ink); font-weight: 600; font-size: 14px; }
+.cells.wrong { animation: shake .45s; }
+.cells.wrong b { border-color: #d92c2c; background: #ffe5e5; color: #c01f1f; }
+@keyframes shake { 20%, 60% { translate: -9px 0; } 40%, 80% { translate: 9px 0; } }
 .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 280px; margin: 8px auto; }
 .pad button { height: 54px; border-radius: 14px; background: #fff; font-size: 22px; font-weight: 600; display: grid; place-items: center; }
 .pad button:active { background: #ffe3cf; }

@@ -82,7 +82,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   function renderHome() {
     if (!feedEl.isConnected || screen.firstChild?.dataset.view !== 'home') {
       screen.replaceChildren(
-        h('header', { class: 'top', 'data-view': 'home' }, h('h1', { class: 'logo' }, '토끼스타그램')),
+        h('header', { class: 'top', 'data-view': 'home' }, h('h1', { class: 'logo' }, '솜솜스타그램')),
         h('div', { class: 'stories' }),
         h('div', { class: 'slot' }),
         feedEl,
@@ -464,8 +464,9 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
 
   // ---------- DM, 사물함, 엔딩 ----------
   let code = '';
-  let codeNote = '';
   let checking = false;
+  let tries = 0;
+  let wrong = false; // 틀린 숫자를 잠깐 빨갛게 보여 주는 중
 
   function renderDm() {
     const { state, config } = game;
@@ -484,19 +485,23 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
     );
   }
 
+  function clearCode() {
+    code = '';
+    wrong = false;
+  }
+
   function lock() {
     const press = (key) => {
       if (checking) return;
+      if (wrong) clearCode(); // 빨간 칸이 지워지기 전에 눌러도 새로 입력된다.
       if (key === 'del') code = code.slice(0, -1);
       else if (code.length < 6) code += key;
-      codeNote = '';
       if (code.length === 6) check();
       renderDm();
     };
     return h('div', { class: 'lock' },
       h('h2', {}, '사물함 비밀번호'),
-      h('div', { class: 'cells', role: 'status', 'aria-label': `${code.length}자리 입력함` }, Array.from({ length: 6 }, (_, i) => h('b', { class: i < code.length ? 'on' : '' }, code[i] ?? ''))),
-      h('p', { class: 'note', role: 'alert' }, codeNote),
+      h('div', { class: `cells ${wrong ? 'wrong' : ''}`, role: 'status', 'aria-label': wrong ? '틀렸어요' : `${code.length}자리 입력함` }, Array.from({ length: 6 }, (_, i) => h('b', { class: i < code.length ? 'on' : '' }, code[i] ?? ''))),
       h('div', { class: 'pad' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((key) =>
         key ? h('button', { 'aria-label': key === 'del' ? '지우기' : key, onclick: () => press(key) }, key === 'del' ? icon('back') : key) : h('span'))),
       h('button', { class: 'more', onclick: openNotebook }, '열쇠 수첩 보기'));
@@ -505,17 +510,21 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   async function check() {
     checking = true;
     const right = (await sha256(`tokki:${code}`)) === CODE_HASH;
-    await wait(500);
+    await wait(300);
     checking = false;
-    code = '';
-    if (!right) {
-      codeNote = draw(save.data.bags, 'code', REPLIES.code);
-      save.commit();
-      renderDm();
+    if (right) {
+      clearCode();
+      showEnding();
+      apply(await link.done());
       return;
     }
-    showEnding();
-    apply(await link.done());
+    wrong = true;
+    const shown = ++tries;
+    renderDm();
+    await wait(1100);
+    if (!wrong || shown !== tries) return; // 그새 새로 누르기 시작함
+    clearCode();
+    if (view === 'dm') renderDm();
   }
 
   // 새 문구는 화면 가운데에 나타나고 지난 문구는 위로 올라간다. 손으로 끌면 다시 볼 수 있다.
