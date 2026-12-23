@@ -1,5 +1,5 @@
 // 댓글, 힌트, 좋아요, 비밀번호를 풀었을 때
-import { updateFor } from '../lib/due.js';
+import { holdTrial, updateFor } from '../lib/due.js';
 import { cleanComment, Conflict, Forbidden, publicView, runPlay } from '../lib/game.js';
 import { json, readJson, roleOf } from '../lib/http.js';
 
@@ -8,6 +8,7 @@ export async function POST(request) {
   if (!role) return json({ error: 'unauthorized' }, 401);
   const body = await readJson(request);
   if (!body || !Number.isInteger(body.gameId)) return json({ error: 'bad request' }, 400);
+  if (body.wait === true) return json(publicView(await holdTrial(role)));
   const comment = body.comment === undefined ? undefined : cleanComment({ ...body.comment, who: role });
   if (comment === null) return json({ error: 'bad comment' }, 400);
   try {

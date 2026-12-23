@@ -30,8 +30,9 @@ let touchedAt = Date.now();
 
 const keyHeaders = () => (host ? { 'x-control-key': getKey() } : { 'x-invite-key': invite });
 
+// 화면을 잠가도 끊기지 않게 keepalive로 보낸다.
 async function send(path, body) {
-  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...keyHeaders() }, body: JSON.stringify(body) });
+  const response = await fetch(path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', ...keyHeaders() }, body: JSON.stringify(body) });
   // 게임이 새로 시작됐거나 받아 주지 않는 내용이면 다시 보내지 않고 지금 상태를 받는다.
   if (response.status >= 400 && response.status < 500) return load();
   if (!response.ok) throw new Error(`${path} ${response.status}`);
@@ -47,7 +48,7 @@ function remember(next) {
 }
 
 async function load() {
-  const response = await fetch(`/api/${host ? 'control' : 'state'}${game ? `?have=${game.gameId}.${game.rev}` : ''}`, { headers: keyHeaders() });
+  const response = await fetch(`/api/${host ? 'control?feed=1&' : 'state?'}${game ? `have=${game.gameId}.${game.rev}` : ''}`, { headers: keyHeaders() });
   if (response.status === 401) {
     if (host) location.replace('/control#me');
     else shut();
@@ -70,7 +71,11 @@ async function insist(body) {
 }
 
 const link = {
-  comment: ({ at, ...comment }) => insist({ comment }).then((next) => { schedule(); return next; }), // 맞혔으면 새 글을 더 자주 확인한다.
+  comment: ({ at, ...comment }) => insist({ comment }).then((next) => {
+    schedule(); // 맞혔으면 새 글을 더 자주 확인한다.
+    if (next.trial && next.state.pending) send('/api/play', { gameId: next.gameId, wait: true }).then(sync, () => {}); // 실패해도 화면이 켜지면 이어진다.
+    return next;
+  }),
   hint: (post, used) => insist({ hint: { post, used } }),
   like: (post, on) => insist({ like: { post, on } }),
   done: () => insist({ done: true }),
