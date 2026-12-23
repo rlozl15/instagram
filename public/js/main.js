@@ -26,6 +26,7 @@ let dismissed = false;
 let installer = null; // 안드로이드 크롬이 주는 설치 창
 let notice = '';
 let waiting = false; // 알림을 켜는 중
+let registered = false; // 이 휴대폰의 알림 주소를 서버에 알렸음
 let touchedAt = Date.now();
 
 const keyHeaders = () => (host ? { 'x-control-key': getKey() } : { 'x-invite-key': invite });
@@ -122,6 +123,7 @@ async function turnOn() {
   app.render();
   try {
     await hello((await register()).toJSON());
+    registered = true;
     notice = '알림을 켰어요. 새 게시물이 올라오면 알려 드릴게요.';
     dismissed = true;
     setTimeout(() => { notice = ''; app.render(); }, 5000);
@@ -132,13 +134,30 @@ async function turnOn() {
   app.render();
 }
 
+// 휴대폰마다 막히는 곳이 달라, 켜는 곳과 함께 어디서 막혔는지도 적는다.
+const BROWSER = samsung ? '삼성 인터넷' : '크롬';
+const howToAllow = (why) => (iphone
+  ? `${why} 아이폰 설정 → 알림 → 토끼스타그램에서 알림을 켜 주세요.`
+  : `${why} 앱 아이콘을 길게 눌러 앱 정보 → 알림을 켜고, ${BROWSER} 설정의 사이트 알림에서도 이 사이트를 허용해 주세요. 그래도 안 되면 앱을 지우고 다시 설치해 주세요.`);
+
 async function subscribe() {
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') {
-    notice = '알림이 꺼져 있어요. 휴대폰 설정에서 토끼스타그램 알림을 켜 주세요.';
-    app.render();
-    return;
-  }
+  if (waiting) return;
+  waiting = true;
+  notice = '휴대폰에 뜬 창에서 "허용"을 눌러 주세요.';
+  app.render();
+  // 허용 창을 띄우지도, 답하지도 않는 휴대폰이 있다.
+  const asked = Notification.requestPermission();
+  const answer = await Promise.race([asked, new Promise((done) => { setTimeout(() => done('silent'), 8000); })]).catch(() => 'error');
+  waiting = false;
+  if (answer === 'granted' || Notification.permission === 'granted') return turnOn();
+  asked.then(recover, () => {}); // 늦게라도 허용하면 이어서 켠다.
+  notice = howToAllow({ silent: '허용 창이 뜨지 않았어요.', denied: '알림이 차단되어 있어요.' }[answer] ?? '아직 허용되지 않았어요.');
+  app.render();
+}
+
+// 설정에서 알림을 켜고 돌아왔으면 버튼을 다시 누르지 않아도 등록한다.
+async function recover() {
+  if (registered || waiting || !installed || !pushable || !pushKey || Notification.permission !== 'granted') return;
   await turnOn();
 }
 
@@ -210,7 +229,7 @@ function banner() {
     return h('aside', { class: 'banner' }, h('p', {}, '새 게시물이 올라오면 바로 알려 드릴게요.'), h('button', { class: 'ask', onclick: subscribe }, '알림 받기'));
   }
   if (pushable && Notification.permission === 'denied') {
-    return h('aside', { class: 'banner' }, h('p', {}, '알림이 꺼져 있어요. 휴대폰 설정에서 토끼스타그램 알림을 켜 주세요.'));
+    return h('aside', { class: 'banner' }, h('p', {}, howToAllow('알림이 차단되어 있어요.')));
   }
   return null;
 }
@@ -261,7 +280,7 @@ function schedule() {
   timer = setTimeout(sync, Date.now() - touchedAt > IDLE ? Math.max(pause, 120000) : pause);
 }
 
-document.addEventListener('visibilitychange', sync);
+document.addEventListener('visibilitychange', () => { sync(); if (!document.hidden) recover(); });
 window.addEventListener('online', sync);
 window.addEventListener('pointerdown', () => {
   const idle = Date.now() - touchedAt > IDLE;
@@ -283,9 +302,10 @@ if ('serviceWorker' in navigator) {
     })
     .then(async (subscription) => {
       await hello(subscription?.toJSON());
+      registered = Boolean(subscription);
       // 허용은 했는데 등록이 빠진 휴대폰은 앱을 열 때 다시 등록한다.
       await opened;
-      if (!subscription && installed && pushable && pushKey && Notification.permission === 'granted') await turnOn();
+      await recover();
     })
     .catch(() => {}); // 알림 준비가 안 돼도 게임은 할 수 있다.
 }
