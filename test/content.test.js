@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { ENDING, isAnswer, isArrival, isChat, POSTS, REPLIES, STORIES } from '../public/js/content.js';
+import { ENDING, isAnswer, isArrival, isChat, moodOf, POSTS, REPLIES, STORIES } from '../public/js/content.js';
 import { FEED } from '../public/js/feed.js';
 import { draw } from '../public/js/save.js';
 import { isPast, postTime } from '../public/js/time.js';
@@ -122,4 +122,30 @@ test('크리스마스 인사는 빌리지의 정답이 아니다', () => {
 test('도착했다는 말은 "도착했어"와 "도착함"만 알아듣는다', () => {
   for (const text of ['도착했어', '도착함', '도착했어!', ' 도착 했어 ']) assert.ok(isArrival(text), text);
   for (const text of ['도착했어?', '도착함?', '언제 도착해', '아직 도착 안 함', '도착했는데 어디야', '도착']) assert.ok(!isArrival(text), text);
+});
+
+// 2026-12-23 테스트에서 실제로 쓴 댓글
+test('연습 때 쓴 댓글에 알맞은 종류로 답한다', () => {
+  const kind = (id, text) => (isAnswer(id, text) ? 'right' : moodOf(id, text, true) ?? (isChat(text) ? 'chat' : 'wrong'));
+  for (const [id, text, want] of [
+    ['b2', '더현대 여의도', 'right'], ['b2', '웅', 'yes'], ['b2', '잡으러 간다', 'chase'], ['b2', '도망가지맛!', 'flee'],
+    ['b1', '오디야', 'where'], ['b1', '자고있다고?', 'sleep'], ['b1', '푸드코트로 간다', 'right'],
+    ['f4', '나 여기 찾을 수 있오', 'find'], ['f4', '4층이구나??', 'right'], ['f5', '먼작귀!', 'right'], ['f5', 'ㅇㅇ', 'short'],
+    ['v', '열쇠 힌트 티난다', 'obvious'], ['v', '뉴욕', 'newyork'], ['v', '옥상', 'wrong'], ['v', '크리스마스 빌리지', 'right'],
+    ['f6', '카페?', 'wrong'], ['f6', '서점?', 'right'], ['f1', '2', 'number'], ['f1', '1층!', 'right'],
+    ['lk', '교보문고', 'wrong'], ['lk', '물품보관소', 'right'],
+    ['lk', '지하 1층', 'floor'], ['lk', 'B1', 'floor'], ['lk', '지하 2층', 'wrong'], ['f1', '두 마리', 'number'], ['v', '16번', 'number'],
+    ['b1', '모르겠어', 'lost'], ['b1', '못찾겠다', 'lost'], ['b1', '졸려?', 'sleep'], ['b1', '도망가지 마', 'flee'], ['b1', '열쇠 내놔', 'key'], ['f4', '뉴욕', 'wrong'],
+  ]) assert.equal(kind(id, text), want, `${id} ${text}`);
+  for (const text of ['코엑스', '타임스퀘어?', '화장실인가?', '맛있는 거 파는 데?', '여기 어디지 3층인가', '선글라스 매장', '영등포', '에버랜드', '중국집', '오디오 매장', '여자 옷 가게', '3층에 있지', '뷰티 나라']) {
+    assert.equal(kind('f4', text), 'wrong', `${text}는 틀린 장소로 답한다`);
+  }
+  for (const id of ['b2', 'b1', 'v', 'f1']) assert.equal(moodOf(id, String('0'.repeat(POSTS[id].key.digits)), true), 'number');
+});
+
+test('정답 여부나 숫자를 답글로 흘리지 않는다', () => {
+  for (const line of REPLIES.number) assert.doesNotMatch(line, /정답|틀림|땡|[0-9]/);
+  for (const kind of ['where', 'lost', 'yes', 'short', 'chase', 'flee', 'find', 'sleep', 'key', 'obvious']) {
+    for (const line of REPLIES[kind]) assert.doesNotMatch(line, /^(정답|맞음|땡|아님|틀림)/, line);
+  }
 });

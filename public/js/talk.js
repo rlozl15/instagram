@@ -1,6 +1,6 @@
 // 댓글 규칙. 서버와 미리보기가 함께 쓴다. 토끼는 생일 주인공(star)의 댓글에만 답하고,
 // 친구(guest)와 나(host)의 댓글은 남기기만 한다.
-import { isAnswer, isArrival, isChat, POSTS, REPLIES } from './content.js';
+import { isAnswer, isArrival, isChat, moodOf, POSTS, REPLIES } from './content.js';
 import { current, solve } from './engine.js';
 import { FEED } from './feed.js';
 import { draw } from './save.js';
@@ -34,13 +34,16 @@ export function writeComment(game, { id, post, who, text }, now) {
   game.comments.push(written);
   if (!(post in POSTS)) return true;
   const guessing = current(game.state) === post;
-  let kind = guessing && !isChat(text) ? 'wrong' : 'chat';
+  const mood = moodOf(post, text, guessing);
+  let kind = mood ?? (guessing && !isChat(text) ? 'wrong' : 'chat');
   if (guessing && isAnswer(post, text)) {
     solve(game.state, post, now);
     kind = 'right';
     written.right = true;
   } else if (game.state.solvedAt[post] && !game.state.arrivedAt[post]) {
-    kind = isArrival(text) ? 'arrived' : game.state.lunch === 'on' ? 'lunch' : 'solved';
+    // 이미 맞혔으니 어디냐, 모르겠다, 찾겠다는 말에는 맞혔다고 답한다.
+    const talk = mood && !['where', 'lost', 'find'].includes(mood) ? mood : 'solved';
+    kind = isArrival(text) ? 'arrived' : mood === 'number' ? mood : game.state.lunch === 'on' ? 'lunch' : talk;
   }
   rabbit(game, post, id, say(game, kind), now);
   return true;
