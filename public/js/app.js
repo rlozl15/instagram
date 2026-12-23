@@ -82,7 +82,7 @@ export function createApp(root, link, { user, now = Date.now, banner } = {}) {
   function renderHome() {
     if (!feedEl.isConnected || screen.firstChild?.dataset.view !== 'home') {
       screen.replaceChildren(
-        h('header', { class: 'top', 'data-view': 'home' }, h('h1', { class: 'logo' }, '토끼스타그램')),
+        h('header', { class: 'top', 'data-view': 'home' }, h('h1', { class: 'logo' }, '솜솜스타그램')),
         h('div', { class: 'stories' }),
         h('div', { class: 'slot' }),
         feedEl,
