@@ -37,10 +37,10 @@ const phone = (role) => {
 await update('devices', { devices: {} }, () => ({ devices: { s: phone('star'), g: phone('guest'), h: phone('host') } }));
 const take = () => sent.splice(0);
 
-test('테스트 모드의 알림은 테스트하는 친구에게만, 새 글마다 한 번씩 간다', async (t) => {
+test('테스트 모드의 알림은 주인공만 빼고, 새 글마다 한 번씩 간다', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   await setTrial(true);
-  assert.deepEqual(take(), ['guest'], '켜면 첫 글 알림');
+  assert.deepEqual(take().sort(), ['guest', 'host'], '켜면 첫 글 알림');
   const answers = { b2: '더현대', b1: '지하 1층', f4: '4층', f5: '치이카와', v: '빌리지', f6: '6층', f1: '1층', lk: '사물함' };
   const { gameId } = await loadFor('guest', true);
   for (const [post, text] of Object.entries(answers)) {
@@ -48,7 +48,7 @@ test('테스트 모드의 알림은 테스트하는 친구에게만, 새 글마�
     assert.deepEqual(take(), [], '맞힌 순간에는 울리지 않는다');
     t.mock.timers.tick(2100);
     await Promise.all([holdTrial('guest'), holdTrial('guest')]);
-    assert.deepEqual(take(), ['guest'], `${post} 다음`);
+    assert.deepEqual(take().sort(), ['guest', 'host'], `${post} 다음`);
   }
   await holdTrial('guest');
   await setTrial(false);
