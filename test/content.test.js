@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { CODE_WRONG, ENDING, isAnswer, isArrival, isChat, moodOf, POSTS, REPLIES, STORIES } from '../public/js/content.js';
+import { ENDING, isAnswer, isArrival, isChat, moodOf, POSTS, REPLIES, STORIES } from '../public/js/content.js';
 import { FEED } from '../public/js/feed.js';
 import { draw } from '../public/js/save.js';
 import { isPast, postTime } from '../public/js/time.js';
@@ -148,10 +148,4 @@ test('정답 여부나 숫자를 답글로 흘리지 않는다', () => {
   for (const kind of ['where', 'lost', 'yes', 'short', 'chase', 'flee', 'find', 'sleep', 'key', 'obvious']) {
     for (const line of REPLIES[kind]) assert.doesNotMatch(line, /^(정답|맞음|땡|아님|틀림)/, line);
   }
-});
-
-test('비밀번호가 틀렸을 때 놀리는 말은 맞았는지 헷갈리게 하지 않는다', () => {
-  assert.match(CODE_WRONG, /틀렸/);
-  assert.equal(new Set(REPLIES.code).size, 8);
-  for (const line of REPLIES.code) assert.doesNotMatch(line, /가까|맞음|맞았|열림|정답/);
 });

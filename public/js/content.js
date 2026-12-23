@@ -155,17 +155,6 @@ export const REPLIES = {
     '이거 듣고도 모르면 나 잠',
     '복숭아 하나 빚진 거임',
   ],
-  // 비밀번호가 틀렸을 때 CODE_WRONG 아래에 한 줄씩 돌아가며 나온다.
-  code: [
-    '땡 열쇠가 비웃음',
-    '순서대로라고 했음 두 번 말함',
-    '사물함이 코웃음 치는 소리 들림?',
-    '문이 꿈쩍도 안 함 나도 안 함',
-    '찍지 마셈 다 보임',
-    '내 게시물 다시 보고 오셈 좋아요도 누르고',
-    '여섯 자리 처음부터 다시 누르셈',
-    '휴 나 방금 안심함',
-  ],
   chat: [
     '말 시키지 마셈 도망 중임',
     '수다 떨 시간에 뛰셈',
@@ -392,10 +381,6 @@ export function moodOf(id, text, open) {
   if (PLACE.test(t.replace(WHERE, ''))) return null;
   return MOODS.find(([, says]) => says.test(t))?.[0] ?? null;
 }
-
-export const CODE_WRONG = '에베베베 틀렸대요~';
-export const CODE_RIGHT = '열렸어요!';
-export const CODE_OPEN = '아니 이걸 맞힘?';
 
 // 비밀번호 원문 대신 해시만 둔다. 바꾸려면 README의 "비밀번호 바꾸기"를 따른다.
 export const CODE_HASH = '2f0e06dfad2b6c2c908d83d5c3bae5f880e3d1fc52fdd72e4f5d9e2b6ee1c8e7';
